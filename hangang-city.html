@@ -221,7 +221,7 @@ for(let i=0;i<14;i++){
   cars.push({...c,state:'parked',speed:0,heading:c.group.rotation.y,driverAI:true,onX,dir:1,phase:rnd()*6});
 }
 // hero car always available near spawn
-const heroCar=carMesh(0xE8612C); heroCar.group.position.set(35.5,0,46); heroCar.group.rotation.y=.4;
+const heroCar=carMesh(0xE8612C); heroCar.group.position.set(37,0,34); heroCar.group.rotation.y=.92;
 cars.push({...heroCar,state:'parked',speed:0,heading:.4,driverAI:false,onX:false,dir:1,hero:true,phase:0});
 const patrols=[];
 for(let i=0;i<3;i++){ const p=carMesh(0xf2f2f2,true); p.group.position.set(-120+i*90,0,-120); patrols.push({...p,heading:0,speed:0}); }

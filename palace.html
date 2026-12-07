@@ -224,13 +224,13 @@ function roofSlab(hw, hd, baseY, levels, rise, cz) {
     const tile = l % 2 ? C.tile : C.tile2, tileB = l % 2 ? C.tile3 : C.tile;
     for (let x = -w; x <= w; x += 2.05) {
       const corner = Math.abs(x) > w - 2.2;
-      add('지붕', x, y + (corner ? lift : 0), cz + d, 1.95, .55, 1.65, hash(x + l) > .5 ? tile : tileB, 0, corner ? -0.35 : 0, corner ? (x > 0 ? 0.35 : -0.35) : 0);
-      add('지붕', x, y + (corner ? lift : 0), cz - d, 1.95, .55, 1.65, tile, 0, corner ? 0.35 : 0, corner ? (x > 0 ? 0.35 : -0.35) : 0);
+      add('지붕', x, y + (corner ? lift : 0), cz + d, 1.95, .55, 1.65, hash(x + l) > .5 ? tile : tileB, 0, corner ? -0.35 : -0.17, corner ? (x > 0 ? 0.35 : -0.35) : 0);
+      add('지붕', x, y + (corner ? lift : 0), cz - d, 1.95, .55, 1.65, tile, 0, corner ? 0.35 : 0.17, corner ? (x > 0 ? 0.35 : -0.35) : 0);
     }
     for (let z = -d + 2.05; z <= d - 2.05; z += 2.05) {
       const corner = Math.abs(z) > d - 2.2;
-      add('지붕', -w, y + (corner ? lift : 0), cz + z, 1.65, .55, 1.95, tileB, 0, 0, corner ? 0.35 : 0);
-      add('지붕', w, y + (corner ? lift : 0), cz + z, 1.65, .55, 1.95, tile, 0, 0, corner ? -0.35 : 0);
+      add('지붕', -w, y + (corner ? lift : 0), cz + z, 1.65, .55, 1.95, tileB, 0, 0, corner ? 0.35 : 0.17);
+      add('지붕', w, y + (corner ? lift : 0), cz + z, 1.65, .55, 1.95, tile, 0, 0, corner ? -0.35 : -0.17);
     }
     // 추녀 diagonal corner bricks reaching up
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {

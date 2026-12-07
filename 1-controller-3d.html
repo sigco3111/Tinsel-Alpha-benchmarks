@@ -57,14 +57,14 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x16130F);
-const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, .1, 500);
-camera.position.set(95, 80, 115);
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, .1, 500);
+camera.position.set(120, 105, 150);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.dampingFactor = .08;
-controls.target.set(0, 10, 0); controls.maxPolarAngle = Math.PI*.52; controls.minDistance = 45; controls.maxDistance = 320;
+controls.target.set(0, 6, 0); controls.maxPolarAngle = Math.PI*.52; controls.minDistance = 45; controls.maxDistance = 380;
 
-scene.add(new THREE.HemisphereLight(0xFFF3DD, 0x4A4033, 1.1));
-const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(60,90,40); sun.castShadow = true; scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xFFF3DD, 0x4A4033, 1.35));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(60,90,40); sun.castShadow = true; scene.add(sun);
 const fill = new THREE.DirectionalLight(0xBFD4FF, .4); fill.position.set(-50,30,-60); scene.add(fill);
 
 const desk = new THREE.Mesh(new THREE.BoxGeometry(320,4,220), new THREE.MeshStandardMaterial({color:0x3A2E22,roughness:.9}));
@@ -177,13 +177,13 @@ slider.addEventListener('input', e=> applyExplode(parseFloat(e.target.value)/12)
 if(t0>0) applyExplode(Math.min(1,t0/12));
 
 // ---- controls wiring ----
-const views = { iso:[95,80,115], top:[0,175,18], front:[0,42,165] };
+const views = { iso:[120,105,150], top:[0,210,24], front:[0,55,205] };
 document.querySelectorAll('[data-view]').forEach(btn=>{
   btn.onclick = ()=>{
     document.querySelectorAll('[data-view]').forEach(b=>b.classList.remove('on'));
     btn.classList.add('on');
     const v = views[btn.dataset.view];
-    camera.position.set(...v); controls.target.set(0,10,0);
+    camera.position.set(...v); controls.target.set(0,6,0);
   };
 });
 document.getElementById('lidBtn').onclick = e=>{
