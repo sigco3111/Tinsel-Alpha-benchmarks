@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tinsel Alpha Benchmarks — 같은 다섯 과제, 하나의 기록</title>
+<meta name="description" content="Tinsel Alpha가 코드팩토리 메타프롬프트의 다섯 과제를 구현한 결과를 모은 페이지입니다. 궁전 모션, 오픈월드 게임, 모델 소개 페이지, 단편 소설, USB OBS 컨트롤러를 직접 실행해 확인할 수 있습니다.">
+<style>
+  :root{
+    --paper:#F2EEE6; --paper2:#EAE2CF; --ink:#26221C; --muted:#7A6F5C;
+    --accent:#E8612C; --accent-deep:#C74E20; --green:#2E7D6B; --gold:#E0A52E;
+    --dark:#171310; --dark2:#221D18; --line:#D8CDB4; --serif:"Apple SD Gothic Neo","Nanum Myeongjo",Georgia,serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{background:var(--paper);color:var(--ink);font-family:var(--serif);line-height:1.65;overflow-x:hidden}
+  a{color:inherit}
+  ::selection{background:var(--accent);color:#fff}
+
+  /* ---------- top bar ---------- */
+  .topbar{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:14px 26px;background:color-mix(in srgb,var(--paper) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .logo{font-family:var(--mono);font-size:13px;letter-spacing:3px;font-weight:700;text-decoration:none}
+  .logo b{color:var(--accent)}
+  .nav{display:flex;gap:20px;font-family:var(--mono);font-size:12px;letter-spacing:1px}
+  .nav a{text-decoration:none;color:var(--muted)}
+  .nav a:hover{color:var(--accent)}
+  @media(max-width:720px){.nav a:not(:last-child){display:none}}
+
+  /* ---------- hero ---------- */
+  .hero{position:relative;padding:150px 26px 70px;max-width:1280px;margin:0 auto}
+  .hero .kicker{font-family:var(--mono);font-size:11px;letter-spacing:4px;color:var(--accent);margin-bottom:20px}
+  .hero h1{font-size:clamp(44px,8.5vw,104px);line-height:1.04;font-weight:800;letter-spacing:-.02em}
+  .hero h1 .thin{font-weight:400;color:var(--muted)}
+  .hero h1 .acc{color:var(--accent)}
+  .hero .lede{margin-top:26px;font-size:clamp(16px,2vw,20px);color:#4A4234;max-width:680px;line-height:1.75}
+  .hero-ctas{display:flex;gap:12px;margin-top:34px;flex-wrap:wrap}
+  .btn{display:inline-block;text-decoration:none;font-family:var(--mono);font-size:13px;letter-spacing:.5px;padding:14px 24px;border-radius:999px;border:1.5px solid var(--ink);transition:all .2s}
+  .btn.solid{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.solid:hover{background:var(--accent-deep)}
+  .btn.ghost:hover{border-color:var(--accent);color:var(--accent)}
+  .hero-meta{display:flex;gap:14px;margin-top:44px;flex-wrap:wrap;font-family:var(--mono)}
+  .chip{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 18px;min-width:150px}
+  .chip .v{font-size:24px;font-weight:700}
+  .chip .v em{font-style:normal;color:var(--accent)}
+  .chip .l{font-size:10px;letter-spacing:2px;color:var(--muted);margin-top:2px}
+  .hero-shot{margin-top:54px;border-radius:22px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px rgba(38,34,28,.16)}
+  .hero-shot img{width:100%;display:block;aspect-ratio:16/8.2;object-fit:cover;object-position:center 38%}
+  .hero-shot figcaption{display:flex;justify-content:space-between;gap:12px;padding:13px 20px;background:#fff;font-family:var(--mono);font-size:12px;color:var(--muted);border-top:1px solid var(--line);flex-wrap:wrap}
+
+  /* ---------- section shell ---------- */
+  section{max-width:1280px;margin:0 auto;padding:70px 26px 10px}
+  .sec-head{display:flex;align-items:baseline;gap:18px;margin-bottom:12px;flex-wrap:wrap}
+  .sec-head .no{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:2px}
+  .sec-head h2{font-size:clamp(30px,4.5vw,48px);font-weight:800;letter-spacing:-.01em}
+  .sec-sub{color:var(--muted);max-width:720px;font-size:16.5px;margin-bottom:34px}
+
+  /* ---------- task cards ---------- */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:#fff;border:1px solid var(--line);border-radius:22px;overflow:hidden;display:flex;flex-direction:column;transition:transform .25s,box-shadow .25s}
+  .card:hover{transform:translateY(-5px);box-shadow:0 24px 60px rgba(38,34,28,.16)}
+  .card.wide{grid-column:1/-1}
+  .card .shot{position:relative;overflow:hidden}
+  .card .shot img{width:100%;display:block;aspect-ratio:16/9.4;object-fit:cover;transition:transform .5s}
+  .card:hover .shot img{transform:scale(1.03)}
+  .card .num{position:absolute;top:14px;left:14px;background:var(--ink);color:var(--paper);font-family:var(--mono);font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;letter-spacing:1px}
+  .card .body{padding:24px 26px 26px;display:flex;flex-direction:column;gap:10px;flex:1}
+  .card h3{font-size:25px;font-weight:800;line-height:1.25}
+  .card h3 span{color:var(--accent)}
+  .card p{color:#554B3B;font-size:15.5px;line-height:1.7}
+  .tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+  .tag{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:var(--muted)}
+  .tags .tag.hot{border-color:var(--accent);color:var(--accent)}
+  .card .links{margin-top:auto;padding-top:14px;display:flex;gap:10px;flex-wrap:wrap}
+  .mini{display:inline-block;text-decoration:none;font-family:var(--mono);font-size:12.5px;padding:10px 18px;border-radius:999px;background:var(--ink);color:var(--paper);transition:background .2s}
+  .mini:hover{background:var(--accent)}
+  .mini.line{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+  .mini.line:hover{background:transparent;color:var(--accent);border-color:var(--accent)}
+
+  /* ---------- method / honesty ---------- */
+  .method{display:grid;grid-template-columns:1.2fr .8fr;gap:22px}
+  @media(max-width:900px){.method{grid-template-columns:1fr}}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:22px;padding:30px 32px}
+  .panel.dark{background:var(--dark);color:var(--paper);border-color:#3A332A}
+  .panel h3{font-size:22px;margin-bottom:14px}
+  .panel.dark h3{color:#F0763E;font-family:var(--mono);font-size:13px;letter-spacing:3px}
+  .panel p,.panel li{font-size:15.5px;line-height:1.8;color:#554B3B}
+  .panel.dark p,.panel.dark li{color:#CDBFA8}
+  .panel ol,.panel ul{margin-left:20px}
+  .panel li{margin-bottom:8px}
+  .panel p+p{margin-top:12px}
+  .panel .mono-note{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+  .panel.dark .mono-note{color:#8A7B66}
+  code{font-family:var(--mono);font-size:.92em;background:var(--paper2);padding:1px 7px;border-radius:6px}
+  .panel.dark code{background:#33291F;color:#F0D9BE}
+
+  /* ---------- verification table ---------- */
+  .vtable{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;font-size:14.5px}
+  .vtable th,.vtable td{padding:15px 18px;text-align:left;border-bottom:1px solid #EDE4CF;vertical-align:top}
+  .vtable th{background:var(--paper2);font-family:var(--mono);font-size:11px;letter-spacing:2px;color:#6B5F4A}
+  .vtable tr:last-child td{border-bottom:none}
+  .vtable td:first-child{font-weight:700;white-space:nowrap}
+  .badge{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px}
+  .badge.done{background:#E2F0EA;color:var(--green)}
+  .badge.part{background:#FBEEDC;color:#9A6214}
+  .vtable-wrap{overflow-x:auto;border-radius:18px}
+  @media(max-width:640px){.vtable td:first-child{white-space:normal}}
+
+  /* ---------- footer ---------- */
+  footer{margin-top:90px;background:var(--dark);color:#A99B86}
+  .foot-in{max-width:1280px;margin:0 auto;padding:56px 26px 40px}
+  .foot-in .big{font-size:clamp(26px,4vw,40px);color:var(--paper);font-weight:800;line-height:1.3;max-width:760px}
+  .foot-in .big em{font-style:normal;color:#F0763E}
+  .foot-links{display:flex;gap:12px;margin-top:26px;flex-wrap:wrap}
+  .foot-links a{font-family:var(--mono);font-size:12.5px;text-decoration:none;border:1px solid #4A4033;color:#F2EADD;border-radius:999px;padding:10px 18px}
+  .foot-links a:hover{border-color:#F0763E;color:#F0763E}
+  .fine{margin-top:36px;padding-top:20px;border-top:1px solid #33291F;font-family:var(--mono);font-size:11px;letter-spacing:1px;line-height:2}
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    .card,.card .shot img{transition:none}
+    .card:hover{transform:none}
+    .card:hover .shot img{transform:none}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a class="logo" href="./">TINSEL <b>ALPHA</b> BENCHMARKS</a>
+  <nav class="nav">
+    <a href="#tasks">과제</a><a href="#method">방법</a><a href="#verify">검증</a>
+    <a href="https://github.com/sigco3111/Tinsel-Alpha-benchmarks">GitHub ↗</a>
+  </nav>
+</div>
+
+<header class="hero">
+  <div class="kicker">SAME FIVE PROMPTS · ONE HONEST RECORD</div>
+  <h1>같은 다섯 과제,<br><span class="thin">하나의</span> <span class="acc">기록</span></h1>
+  <p class="lede">유튜버 코드팩토리의 메타프롬프트가 제안한 다섯 과제를 Tinsel Alpha가 직접 구현했습니다.
+  궁전을 브릭으로 짓고, 도시를 만들고, 소개 페이지를 쓰고, 소설을 끝까지 쓰고, 촬영 컨트롤러를 설계했습니다.
+  아래 카드에서 결과물을 바로 열어 확인할 수 있습니다.</p>
+  <div class="hero-ctas">
+    <a class="btn solid" href="#tasks">다섯 과제 결과 보기 ↓</a>
+    <a class="btn ghost" href="https://github.com/sigco3111/instinct-benchmarks" target="_blank" rel="noopener">비교 기준 저장소 ↗</a>
+  </div>
+  <div class="hero-meta">
+    <div class="chip"><div class="v">5<em>개</em></div><div class="l">과제</div></div>
+    <div class="chip"><div class="v">32<em>초</em></div><div class="l">궁전 모션 타임라인</div></div>
+    <div class="chip"><div class="v">60<em>매</em></div><div class="l">소설 분량 안팎</div></div>
+    <div class="chip"><div class="v">실측<em>만</em></div><div class="l">숫자는 코드가 센 값만</div></div>
+  </div>
+  <figure class="hero-shot">
+    <img src="shots/palace-final.png" alt="경복궁 근정전 브릭 모델 32초 모션 최종 화면">
+    <figcaption><span>01 궁전 모션 그래픽 — 근정전 브릭 모델</span><span>32s timeline · slider</span></figcaption>
+  </figure>
+</header>
+
+<main>
+<section id="tasks">
+  <div class="sec-head"><span class="no">RESULTS</span><h2>다섯 과제 결과물</h2></div>
+  <p class="sec-sub">각 카드는 실제 결과 화면입니다. <b>바로 실행</b>을 누르면 단일 HTML 파일을 브라우저에서 그대로 확인할 수 있습니다. 세 웹 과제는 Three.js CDN만 읽으며, 설치가 필요 없습니다.</p>
+
+  <div class="grid">
+    <article class="card">
+      <div class="shot"><span class="num">01</span><img src="shots/palace-final.png" alt="근정전 브릭 모션 화면" loading="lazy"></div>
+      <div class="body">
+        <h3>궁전 모션 그래픽 <span>— 근정전 브릭</span></h3>
+        <p>외부 3D 파일 없이 코드로만 지은 경복궁 근정전. 월대·기둥·공포·지붕·마당 다섯 파트의 브릭을 실제로 세고, 32초 동안 분해와 재조립, 와이어프레임 하이라이트, 기둥 보강, 인벤토리 격자를 하나의 모델이 형태를 바꾸며 보여 줍니다.</p>
+        <div class="tags"><span class="tag hot">32초 타임라인</span><span class="tag">실제 브릭 집계</span><span class="tag">시간 슬라이더</span><span class="tag">Three.js</span></div>
+        <div class="links"><a class="mini" href="palace.html">▶ 바로 실행</a><a class="mini line" href="README.md#01-근정전">기록 보기</a></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="shot"><span class="num">02</span><img src="shots/hangang-city-final.png" alt="한강시 3인칭 게임 화면" loading="lazy"></div>
+      <div class="body">
+        <h3>한강시 <span>3인칭 오픈월드</span></h3>
+        <p>강 하나, 다리 둘, 고가도로와 네온 간판이 있는 절차적 도시. 걷고 달리고 점프하고, 차를 몰아 신호를 지키는 도시를 달립니다. 배달·추적 회피·옥상 레이스 미션 3종, 수배 레벨, 미니맵과 속도계, 낮에서 밤으로 흐르는 시간대까지 담았습니다.</p>
+        <div class="tags"><span class="tag hot">WASD · F · E</span><span class="tag">미션 3종</span><span class="tag">수배 시스템</span><span class="tag">미니맵</span></div>
+        <div class="links"><a class="mini" href="hangang-city.html">▶ 바로 플레이</a><a class="mini line" href="README.md#02-한강시">조작법 · 기록</a></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="shot"><span class="num">03</span><img src="shots/model-intro-final.png" alt="생각이 형태가 되는 순간 — 모델 소개 페이지" loading="lazy"></div>
+      <div class="body">
+        <h3>생각이 형태가 되는 순간</h3>
+        <p>스크롤 한 번에 입자 구름이 모양을 바꾸는 소개 페이지. 히어로에서 이름이 조립되고, 사고 트리로 자라고, 코드 줄로 흘러내리고, 하나의 입력창으로 모입니다. 밝은 테마와 깊은 먹색 테마, 모션 끄기 버튼을 모두 제공합니다.</p>
+        <div class="tags"><span class="tag hot">입자 모핑 6장면</span><span class="tag">다크/라이트</span><span class="tag">수치 자리표시자</span><span class="tag">모션 감소 존중</span></div>
+        <div class="links"><a class="mini" href="model-intro.html">▶ 바로 보기</a><a class="mini line" href="README.md#03-생각이-형태가-되는-순간">기록 보기</a></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="shot"><span class="num">04</span><img src="shots/novel-final.png" alt="단편 소설 역상 읽기 화면" loading="lazy"></div>
+      <div class="body">
+        <h3>역상(逆像) <span>— 을지로 인쇄소 단편</span></h3>
+        <p>2031년, 폐업을 앞둔 을지로의 활판 인쇄공 문 씨에게 매일 밤 한 문장씩 도착합니다. 제목과 다섯 장면 구성에 이어 본문을 끝까지 수록했습니다. 주문자의 정체는 끝까지 확정하지 않고, 인쇄된 한 장으로 마칩니다.</p>
+        <div class="tags"><span class="tag hot">원고지 60매 안팎</span><span class="tag">활판 인쇄공</span><span class="tag">3인칭 제한 시점</span></div>
+        <div class="links"><a class="mini" href="novel.html">▶ 웹으로 읽기</a><a class="mini line" href="novel.md">원고 .md</a></div>
+      </div>
+    </article>
+
+    <article class="card wide">
+      <div class="shot"><span class="num">05</span><img src="shots/controller-3d-final.png" alt="SHOOT 01 USB OBS 컨트롤러 3D 미리보기" loading="lazy"></div>
+      <div class="body">
+        <h3>SHOOT 01 <span>— USB OBS 촬영 컨트롤러</span></h3>
+        <p>책상 위 작은 USB 컨트롤러를 설계부터 펌웨어, 케이스 CAD까지 만들었습니다. ESP32-S3 개발보드와 SSD1306 OLED, 물리 버튼 3개로 OBS 녹화를 토글하고 장면을 전환합니다. 빨간 표시등은 버튼이 아니라 OBS의 실제 녹화 상태를 반영합니다. 3D 미리보기는 시뮬레이션이며, 실물 제작·실제 OBS 연동은 미검증으로 구분해 기록했습니다.</p>
+        <div class="tags"><span class="tag hot">3D 조작 미리보기</span><span class="tag">펌웨어 빌드 검증</span><span class="tag">파라메트릭 CAD · STL</span><span class="tag">OBS WebSocket v5</span></div>
+        <div class="links">
+          <a class="mini" href="1-controller-3d.html">▶ 3D로 조작하기</a>
+          <a class="mini line" href="HARDWARE_README.md">조립·플래시 안내</a>
+          <a class="mini line" href="HARDWARE_VERIFICATION.md">검증 기록</a>
+        </div>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section id="method">
+  <div class="sec-head"><span class="no">METHOD</span><h2>어떻게 비교하나</h2></div>
+  <p class="sec-sub">이 저장소는 공식 성능 순위나 통제 실험 점수가 아닙니다. 같은 입력에 대해 두 실행이 무엇을 만들었는지 나란히 볼 수 있게, 원문과 조건, 검증 범위를 구분합니다.</p>
+  <div class="method">
+    <div class="panel">
+      <h3>비교를 성립시키는 것</h3>
+      <ol>
+        <li><b>같은 원문</b> — 메타프롬프트 원문을 고치지 않고 <code>ORIGINAL_PROMPTS.txt</code>와 README 하단에 그대로 보존합니다.</li>
+        <li><b>실조건 기록</b> — 실행 주체, 날짜, 수정 라운드, 검증 환경을 과제마다 남깁니다. 모르는 값은 지어내지 않고 비워 둡니다.</li>
+        <li><b>증거 중심</b> — 스크린샷, 빌드 로그, 생성된 STL처럼 직접 열어 확인할 수 있는 것만 완료로 표시합니다.</li>
+        <li><b>미검증 명시</b> — 실물 제작, 실제 OBS 연동, 실측 60fps처럼 확인하지 못한 항목은 미검증으로 적습니다.</li>
+      </ol>
+      <p class="mono-note" style="margin-top:16px">비교 기준: sigco3111/instinct-benchmarks (원작) — 같은 다섯 과제를 Instinct가 수행한 기록</p>
+    </div>
+    <div class="panel dark">
+      <h3>PRINCIPLES — 숫자의 원칙</h3>
+      <ul>
+        <li>궁전의 브릭 수와 치수는 코드가 실제로 센 값만 표시합니다.</li>
+        <li>소개 페이지의 성능 수치는 <code>{{TOKEN_PRICE}}</code> 같은 자리표시자로 둡니다. 1M은 연출 개념값입니다.</li>
+        <li>컨트롤러의 전류·공차는 가정값과 실측 확인 필요 항목을 구분합니다.</li>
+        <li>60fps는 목표이지, 모든 기기에서 보장한 실측 결과가 아닙니다.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="verify">
+  <div class="sec-head"><span class="no">VERIFICATION</span><h2>검증 기록 요약</h2></div>
+  <p class="sec-sub">과제마다 실제로 실행한 검사만 적었습니다. 자세한 로그는 각 검증 문서에 있습니다.</p>
+  <div class="vtable-wrap">
+  <table class="vtable">
+    <tr><th>과제</th><th>상태</th><th>확인한 내용</th><th>미검증</th></tr>
+    <tr><td>01 근정전</td><td><span class="badge done">렌더링 확인</span></td><td>HTTP 서버에서 1920×1080 렌더링, t=0·10·15·20·26·31·32초 스크린샷, 슬라이더·통계 카운트업</td><td>실기기 60fps 실측</td></tr>
+    <tr><td>02 한강시</td><td><span class="badge done">렌더링 확인</span></td><td>스폰(30,42) 카메라 수정 후 재촬영, HUD·미니맵·속도계 표시</td><td>전체 미션 수동 완주</td></tr>
+    <tr><td>03 소개 페이지</td><td><span class="badge done">렌더링 확인</span></td><td>히어로 입자 렌더링, 자리표시자 표시, 테마·모션 버튼 존재</td><td>모바일 실기기 성능</td></tr>
+    <tr><td>04 소설</td><td><span class="badge done">분량 확인</span></td><td>제목·5장면 구성·본문 완성, 전체 약 12,800자, 마지막 장면이 인쇄된 한 장으로 종료</td><td>—</td></tr>
+    <tr><td>05 컨트롤러</td><td><span class="badge part">디지털 검증</span></td><td>펌웨어 빌드, CAD STL 생성, 3D 미리보기 렌더링, 브리지 문법 검사</td><td>실물 제작·전류·OBS 실제 연동</td></tr>
+  </table>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="foot-in">
+    <p class="big">숫자는 세지 않고, 만들지 않으며,<br><em>실제로 센 값만</em> 적습니다.</p>
+    <div class="foot-links">
+      <a href="https://github.com/sigco3111/Tinsel-Alpha-benchmarks" target="_blank" rel="noopener">이 저장소 GitHub ↗</a>
+      <a href="https://github.com/sigco3111/instinct-benchmarks" target="_blank" rel="noopener">비교 원작 저장소 ↗</a>
+      <a href="ORIGINAL_PROMPTS.txt">원문 메타프롬프트</a>
+    </div>
+    <p class="fine">TINSEL ALPHA BENCHMARKS · 실행 주체 표기: Tinsel Alpha · 세부 모델명·effort는 미지정으로 기록<br>과제 출처: 유튜버 코드팩토리 메타프롬프트 (사용자 제공, 원문 그대로 보존)</p>
+  </div>
+</footer>
+
+</body>
+</html>

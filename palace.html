@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>근정전 브릭 — 32s</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#F2EEE6;font-family:"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#26221c}
+  canvas{display:block}
+  .hud{position:fixed;pointer-events:none;z-index:5}
+  #dims{top:22px;left:26px;display:flex;gap:16px;opacity:0}
+  .dim{background:rgba(255,255,255,.72);border:1px solid #E8612C;border-radius:10px;padding:7px 12px;min-width:118px;text-align:center}
+  .dim .ic{color:#E8612C;font-size:15px}
+  .dim .v{font-family:ui-monospace,Menlo,monospace;font-size:22px;font-weight:700}
+  .dim .u{font-size:11px;color:#8a7f6d}
+  #stageNum{top:20px;right:28px;text-align:right}
+  #stageNum .n{font-family:ui-monospace,Menlo,monospace;font-size:52px;font-weight:800;line-height:1;color:#26221c}
+  #stageNum .n em{font-style:normal;color:#E8612C}
+  #stageNum .dots{margin-top:6px;font-size:13px;letter-spacing:3px;color:#c9bda6}
+  #stageNum .dots b{color:#E8612C;font-weight:400}
+  #roofCallout{top:150px;right:28px;width:300px;opacity:0;text-align:right}
+  #roofCallout .leader{height:2px;background:#E8612C;width:170px;margin-left:auto;transform:rotate(-8deg);transform-origin:right center}
+  #roofCallout .card{display:inline-block;margin-top:10px;background:#26221c;color:#F2EEE6;border-radius:10px;padding:8px 14px}
+  #roofCallout .v{font-family:ui-monospace,Menlo,monospace;font-size:28px;font-weight:800}
+  #roofCallout .l{font-size:12px;color:#E8A07D}
+  #warnBadge{top:110px;left:50%;transform:translateX(-50%);opacity:0;background:#E8612C;color:#fff;border-radius:999px;padding:8px 18px;font-family:ui-monospace,Menlo,monospace;font-size:20px;font-weight:800}
+  #warnBadge.ok{background:#2E7D6B}
+  #stats{left:50%;transform:translateX(-50%);bottom:74px;display:flex;opacity:0}
+  .cell{background:rgba(255,255,255,.82);border-top:3px solid #E8612C;width:168px;padding:10px 8px 8px;text-align:center}
+  .cell:first-child{border-radius:12px 0 0 12px}.cell:last-child{border-radius:0 12px 12px 0}
+  .cell .ic{font-size:17px;color:#E8612C}
+  .cell .v{font-family:ui-monospace,Menlo,monospace;font-size:27px;font-weight:800;line-height:1.15}
+  .cell .l{font-size:11px;color:#8a7f6d;letter-spacing:1px}
+  #controls{left:50%;transform:translateX(-50%);bottom:20px;display:flex;align-items:center;gap:14px;pointer-events:auto;background:rgba(255,255,255,.78);border:1px solid #ddd2bd;border-radius:999px;padding:8px 18px 8px 10px}
+  #playBtn{width:38px;height:38px;border-radius:50%;border:none;background:#E8612C;color:#fff;font-size:15px;cursor:pointer}
+  #slider{width:min(760px,62vw);accent-color:#E8612C;height:6px;cursor:pointer}
+  #clock{font-family:ui-monospace,Menlo,monospace;font-size:17px;font-weight:700;min-width:96px;text-align:center}
+  #clock small{color:#8a7f6d;font-weight:400}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.170.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div class="hud" id="dims">
+  <div class="dim"><span class="ic">↔</span> <span class="v" id="dimW">0</span><span class="u"> cm</span></div>
+  <div class="dim"><span class="ic">↕</span> <span class="v" id="dimH">0</span><span class="u"> cm</span></div>
+  <div class="dim"><span class="ic">⤢</span> <span class="v" id="dimD">0</span><span class="u"> cm</span></div>
+</div>
+<div class="hud" id="stageNum"><div class="n" id="stageBig">0<em>1</em></div><div class="dots" id="stageDots">●○○○○○</div></div>
+<div class="hud" id="roofCallout"><div class="leader"></div><div class="card"><span class="v" id="roofCount">0</span><div class="l">⌂ ROOF</div></div></div>
+<div class="hud" id="warnBadge">⚠ 1</div>
+<div class="hud" id="stats">
+  <div class="cell"><div class="ic">▦</div><div class="v" id="stBricks">0</div><div class="l">BRICK</div></div>
+  <div class="cell"><div class="ic">▸</div><div class="v" id="stStage">0</div><div class="l">STAGE</div></div>
+  <div class="cell"><div class="ic">⧉</div><div class="v" id="stParts">0</div><div class="l">PART</div></div>
+  <div class="cell"><div class="ic">◷</div><div class="v" id="stTime">0</div><div class="l">MS</div></div>
+  <div class="cell"><div class="ic">✕</div><div class="v" id="stErr">0</div><div class="l">ERROR</div></div>
+  <div class="cell"><div class="ic">⚠</div><div class="v" id="stWarn">0</div><div class="l">WARN</div></div>
+</div>
+<div class="hud" id="controls">
+  <button id="playBtn" title="play/pause">❚❚</button>
+  <input id="slider" type="range" min="0" max="32" step="0.01" value="0">
+  <span id="clock">0.0<small> / 32.0</small></span>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const DUR = 32;
+const ACCENT = new THREE.Color(0xE8612C), BLUE = new THREE.Color(0x2B6CB0), GREEN = new THREE.Color(0x2E7D6B);
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const sstep = v => { v = clamp01(v); return v * v * (3 - 2 * v); };
+const bump = (t, a, b, c, d) => sstep((t - a) / (b - a)) * (1 - sstep((t - c) / (d - c)));
+const lerp = (a, b, f) => a + (b - a) * f;
+const hash = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+/* ---------- renderer / scene ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xF2EEE6);
+const VIEW_H = 54;
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -200, 400);
+const camDir = new THREE.Vector3(1, 0.82, 1).normalize();
+let camTarget = new THREE.Vector3(0, 7.5, 1);
+function frameCamera() {
+  const a = innerWidth / innerHeight;
+  camera.left = -VIEW_H * a / 2; camera.right = VIEW_H * a / 2;
+  camera.top = VIEW_H / 2; camera.bottom = -VIEW_H / 2;
+  camera.updateProjectionMatrix();
+}
+function placeCamera(f) {
+  const tgt = new THREE.Vector3(0, 7.5, 1).lerp(new THREE.Vector3(-1.5, 6.8, 6), f);
+  camera.position.copy(tgt).addScaledVector(camDir, 120);
+  camera.lookAt(tgt); camera.zoom = lerp(1, 2.1, f); camera.updateProjectionMatrix();
+  camTarget = tgt;
+}
+frameCamera();
+
+scene.add(new THREE.HemisphereLight(0xfff6e6, 0x9a8d78, 1.05));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(35, 55, 25); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xdfeaff, 0.35); fill.position.set(-30, 20, -25); scene.add(fill);
+
+/* ---------- ground & mountain silhouette ---------- */
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(360, 260), new THREE.MeshStandardMaterial({ color: 0xEAE2CF, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.28; scene.add(ground);
+function ridge(pts, color, op, z, y) {
+  const s = new THREE.Shape(); s.moveTo(pts[0][0], 0);
+  pts.forEach(p => s.lineTo(p[0], p[1])); s.lineTo(pts[pts.length - 1][0], 0); s.closePath();
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op }));
+  m.position.set(0, y, z); scene.add(m);
+}
+ridge([[-95, 6], [-70, 15], [-48, 9], [-30, 21], [-14, 11], [2, 17], [20, 10], [38, 19], [58, 11], [78, 16], [95, 7]], 0xA8BFCC, 0.55, -34, 0);
+ridge([[-95, 3], [-62, 9], [-38, 5], [-18, 12], [0, 6], [22, 11], [46, 5], [70, 9], [95, 4]], 0x7E97A8, 0.5, -27, 0);
+
+/* ---------- brick generation (counted for real) ---------- */
+const genT0 = performance.now();
+const C = {
+  stone: 0xB9B2A4, stone2: 0xA89F8F, granite: 0x8F8A80, paper: 0xF7EFDA,
+  red: 0xC7432B, red2: 0xB23A24, green: 0x2E7D6B, green2: 0x256557, gold: 0xE0A52E,
+  tile: 0x4A5560, tile2: 0x3E4854, tile3: 0x566270, wood: 0x8A5A38
+};
+const PARTS = ['마당', '월대', '기둥', '공포', '지붕']; // yard/platform/columns/brackets/roof
+const bricks = [];
+function add(part, x, y, z, sx, sy, sz, color, rotY = 0, rx = 0, rz = 0) {
+  bricks.push({
+    part, home: new THREE.Vector3(x, y, z), scale: new THREE.Vector3(sx, sy, sz),
+    color: new THREE.Color(color), rotY, rx, rz,
+    hero: false, weak: false
+  });
+}
+const CZ = -2; // hall centre z
+
+/* 마당 : yard slabs + 품계석 two rows */
+for (let x = -19; x <= 19; x += 2) for (let z = 13; z <= 23; z += 2)
+  add('마당', x, 0.25, z, 1.9, 0.5, 1.9, hash(x * 7 + z) > .5 ? C.stone : C.stone2);
+for (let x = -20; x <= 20; x += 2) { add('마당', x, 0.25, 11, 1.9, 0.5, 1.9, C.granite); }
+for (const rz of [15, 19]) for (const x of [-12, -6, 0, 6, 12]) {
+  add('마당', x, 0.75, rz, 1.7, 0.5, 1.1, C.granite);
+  add('마당', x, 1.65, rz, 1.15, 1.35, 0.32, C.stone);      // 품계석 tablet
+  add('마당', x, 2.42, rz, 1.3, 0.22, 0.4, C.granite);
+}
+
+/* 월대 : two-tier platform + 돌난간 */
+function platform(hw, hd, y0, h, top) {
+  for (let x = -hw; x <= hw; x += 2) {
+    add('월대', x, y0 + h / 2, CZ - hd, 1.9, h, 1.6, C.stone2); add('월대', x, y0 + h / 2, CZ + hd, 1.9, h, 1.6, C.stone2);
+  }
+  for (let z = -hd + 2; z <= hd - 2; z += 2) {
+    add('월대', -hw, y0 + h / 2, CZ + z, 1.6, h, 1.9, C.stone); add('월대', hw, y0 + h / 2, CZ + z, 1.6, h, 1.9, C.stone);
+  }
+  for (let x = -hw + 1; x <= hw - 1; x += 2) for (let z = -hd + 1.5; z <= hd - 1.5; z += 2)
+    add('월대', x, top, CZ + z, 1.9, 0.5, 1.9, hash(x + z * 3) > .45 ? C.stone : C.stone2);
+}
+platform(18, 10, 0, 2.0, 2.1);          // lower tier
+platform(15.5, 8.5, 2.0, 1.5, 3.6);      // upper tier
+// balustrade on upper tier
+(function () {
+  const hw = 15.5, hd = 8.5, yB = 3.85;
+  for (let x = -hw; x <= hw; x += 3.1) for (const s of [-hd, hd]) {
+    add('월대', x, yB, CZ + s, 0.55, 0.9, 0.55, C.granite); add('월대', x, yB + 0.62, CZ + s, 2.0, 0.28, 0.8, C.stone);
+  }
+  for (let z = -hd + 3; z <= hd - 3; z += 3.1) for (const s of [-hw, hw]) {
+    add('월대', s, yB, CZ + z, 0.55, 0.9, 0.55, C.granite); add('월대', s, yB + 0.62, CZ + z, 2.0, 0.28, 0.8, C.stone, Math.PI / 2);
+  }
+})();
+
+/* 기둥·창호 : pillars + lattice windows */
+const FLOOR = 3.85, EAVE = 9.35;
+const frontPillars = [-15, -9, -3, 3, 9, 15];
+const sidePillars = [-10, -5, 0, 5];
+function pillar(x, z, hero) {
+  const n = 5, h = (EAVE - FLOOR) / n;
+  for (let i = 0; i < n; i++) {
+    const col = i === 2 ? C.gold : (i % 2 ? C.red : C.red2);
+    add('기둥', x, FLOOR + h * (i + .5), z, 1.25, h - .06, 1.25, col);
+    const b = bricks[bricks.length - 1];
+    if (hero) { b.hero = true; if (i === 2) b.weak = true; }
+  }
+  add('기둥', x, FLOOR + 0.28, z, 1.7, 0.55, 1.7, C.green); // plinth band
+}
+frontPillars.forEach(x => pillar(x, 6, x === -3));
+frontPillars.forEach(x => pillar(x, -10, false));
+sidePillars.forEach(z => { pillar(-15, z, false); pillar(15, z, false); });
+
+function windowBay(cx, cz, alongX, w) {
+  // paper panel with lattice bars (3 bays tall rows), green frame
+  const dir = alongX ? 0 : Math.PI / 2;
+  const put = (off, y, sz, col) => {
+    const x = alongX ? cx + off : cx, z = alongX ? cz : cz + off;
+    add('기둥', x, y, z, sz[0], sz[1], sz[2], col, dir);
+  };
+  for (let i = -2; i <= 2; i++) put(i * w / 5, 6.6, [0.3, 3.4, 0.18], C.paper);
+  put(0, 8.15, [w - 1, 0.32, 0.2], C.green); put(0, 5.05, [w - 1, 0.32, 0.2], C.green);
+  put(0, 6.6, [w - 1, 0.22, 0.16], C.wood);
+  for (let i = -1; i <= 1; i++) put(i * w / 3, 4.35, [w / 3 - .25, 0.95, 0.2], C.paper);
+  put(0, 8.75, [w - 1.2, 0.6, 0.24], C.gold);
+}
+for (let i = 0; i < 5; i++) { const cx = -12 + i * 6; windowBay(cx, 6, true, 6); windowBay(cx, -10, true, 6); }
+for (let i = 0; i < 4; i++) { const cz = -7.5 + i * 5; windowBay(-15, cz, false, 5); windowBay(15, cz, false, 5); }
+
+/* 공포 : bracket clusters above every pillar + beams */
+function bracket(x, z) {
+  add('공포', x, EAVE + .35, z, 2.3, .55, 2.3, C.green);
+  add('공포', x, EAVE + .85, z, 1.9, .5, 1.9, C.red);
+  add('공포', x - .8, EAVE + 1.3, z, 1.1, .45, 1.7, C.gold); add('공포', x + .8, EAVE + 1.3, z, 1.1, .45, 1.7, C.gold);
+  add('공포', x, EAVE + 1.3, z - .8, 1.7, .45, 1.1, C.green2); add('공포', x, EAVE + 1.3, z + .8, 1.7, .45, 1.1, C.green2);
+}
+frontPillars.forEach(x => { bracket(x, 6); bracket(x, -10); });
+sidePillars.forEach(z => { bracket(-15, z); bracket(15, z); });
+for (let x = -15; x <= 15; x += 2.6) { add('공포', x, EAVE + 1.75, 6, 2.5, .5, 1.1, C.red2); add('공포', x, EAVE + 1.75, -10, 2.5, .5, 1.1, C.red2); }
+for (let z = -10; z <= 5; z += 2.6) { add('공포', -15, EAVE + 1.75, z, 1.1, .5, 2.5, C.red2); add('공포', 15, EAVE + 1.75, z, 1.1, .5, 2.5, C.red2); }
+
+/* 지붕 : stepped hip roofs, curved eaves, corner 추녀 */
+function roofSlab(hw, hd, baseY, levels, rise, cz) {
+  for (let l = 0; l < levels; l++) {
+    const w = hw - l * 1.65, d = hd - l * 1.65, y = baseY + l * rise, lift = l === 0 ? 0.85 : 0;
+    const tile = l % 2 ? C.tile : C.tile2, tileB = l % 2 ? C.tile3 : C.tile;
+    for (let x = -w; x <= w; x += 2.05) {
+      const corner = Math.abs(x) > w - 2.2;
+      add('지붕', x, y + (corner ? lift : 0), cz + d, 1.95, .55, 1.65, hash(x + l) > .5 ? tile : tileB, 0, corner ? -0.35 : 0, corner ? (x > 0 ? 0.35 : -0.35) : 0);
+      add('지붕', x, y + (corner ? lift : 0), cz - d, 1.95, .55, 1.65, tile, 0, corner ? 0.35 : 0, corner ? (x > 0 ? 0.35 : -0.35) : 0);
+    }
+    for (let z = -d + 2.05; z <= d - 2.05; z += 2.05) {
+      const corner = Math.abs(z) > d - 2.2;
+      add('지붕', -w, y + (corner ? lift : 0), cz + z, 1.65, .55, 1.95, tileB, 0, 0, corner ? 0.35 : 0);
+      add('지붕', w, y + (corner ? lift : 0), cz + z, 1.65, .55, 1.95, tile, 0, 0, corner ? -0.35 : 0);
+    }
+    // 추녀 diagonal corner bricks reaching up
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      add('지붕', sx * (w - l * .4), y + .45 + l * .12, cz + sz * (d - l * .4), 2.1, .5, 1.2, C.tile3, sx * sz > 0 ? Math.PI / 4 : -Math.PI / 4, 0, 0);
+    }
+  }
+}
+roofSlab(19.5, 11.5, 11.35, 6, 0.72, CZ);
+// upper storey band between roofs
+(function () {
+  const hw = 11.5, hd = 6.2, y = 15.45;
+  for (let i = -2; i <= 2; i++) {
+    add('지붕', i * 4.4, y, CZ + hd, .3, 1.5, .2, C.paper); add('지붕', i * 4.4, y, CZ - hd, .3, 1.5, .2, C.paper);
+  }
+  for (let x = -hw; x <= hw; x += 2.3) { add('지붕', x, y + .95, CZ + hd, 2.2, .35, .5, C.green); add('지붕', x, y + .95, CZ - hd, 2.2, .35, .5, C.green); }
+  for (let z = -hd + 2; z <= hd - 2; z += 2.3) { add('지붕', -hw, y + .95, CZ + z, .5, .35, 2.2, C.green); add('지붕', hw, y + .95, CZ + z, .5, .35, 2.2, C.green); }
+})();
+roofSlab(15, 8.2, 16.35, 6, 0.78, CZ);
+for (let x = -8; x <= 8; x += 2.05) add('지붕', x, 21.35, CZ, 1.95, .7, 1.7, C.tile3); // ridge
+add('지붕', -9.8, 21.9, CZ, 1.8, .6, 1.5, C.tile2, 0, 0, .5); add('지붕', 9.8, 21.9, CZ, 1.8, .6, 1.5, C.tile2, 0, 0, -.5);
+
+const N = bricks.length;
+const genMs = Math.round(performance.now() - genT0);
+const counts = {}; bricks.forEach(b => counts[b.part] = (counts[b.part] || 0) + 1);
+const typeSet = new Set(bricks.map(b => `${b.part}|${b.scale.x.toFixed(1)}x${b.scale.y.toFixed(1)}x${b.scale.z.toFixed(1)}|${b.color.getHexString()}`));
+const bbox = new THREE.Box3();
+bricks.forEach(b => bbox.expandByPoint(b.home));
+const size = bbox.getSize(new THREE.Vector3());
+const CM = 10; // 1 unit = 10 cm (code model scale, stated via counts only)
+const dimsCm = { w: Math.round(size.x * CM), h: Math.round(size.y * CM), d: Math.round(size.z * CM) };
+
+/* ---------- instanced mesh with studs ---------- */
+function brickGeometry() {
+  const box = new THREE.BoxGeometry(1, 0.62, 1);
+  const parts = [box];
+  for (const dx of [-0.25, 0.25]) for (const dz of [-0.25, 0.25]) {
+    const s = new THREE.CylinderGeometry(0.16, 0.16, 0.2, 10);
+    s.translate(dx, 0.4, dz); parts.push(s);
+  }
+  return mergeGeometries(parts);
+}
+const mat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.02 });
+const mesh = new THREE.InstancedMesh(brickGeometry(), mat, N);
+mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+bricks.forEach((b, i) => { b.spin = hash(i * 3 + 1) * 2 - 1; b.level = clamp01((b.home.y - bbox.min.y) / size.y); });
+scene.add(mesh);
+
+/* bounding box + dimension lines (orange) */
+const bboxHelper = new THREE.Box3Helper(bbox.clone().expandByScalar(0.7), 0xE8612C);
+bboxHelper.material.transparent = true; scene.add(bboxHelper);
+(function () {
+  const m = bbox.min, M = bbox.max, pts = [], o = 2.2;
+  const seg = (a, b) => pts.push(a.x, a.y, a.z, b.x, b.y, b.z);
+  const y0 = 0.2, zf = M.z + o, xr = M.x + o;
+  seg(new THREE.Vector3(m.x, y0, zf), new THREE.Vector3(M.x, y0, zf));
+  seg(new THREE.Vector3(m.x, y0, zf - .7), new THREE.Vector3(m.x, y0, zf + .7));
+  seg(new THREE.Vector3(M.x, y0, zf - .7), new THREE.Vector3(M.x, y0, zf + .7));
+  seg(new THREE.Vector3(xr, m.y, zf), new THREE.Vector3(xr, M.y, zf));
+  seg(new THREE.Vector3(xr - .7, M.y, zf), new THREE.Vector3(xr + .7, M.y, zf));
+  seg(new THREE.Vector3(M.x + o, y0, m.z), new THREE.Vector3(M.x + o, y0, M.z));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xE8612C, transparent: true }));
+  lines.name = 'dimLines'; scene.add(lines);
+  scene.userData.dimLines = lines;
+})();
+
+/* inventory slots on a plane facing the camera */
+const _fwd = camDir.clone().negate();
+const right = new THREE.Vector3().crossVectors(_fwd, new THREE.Vector3(0, 1, 0)).normalize();
+const up2 = new THREE.Vector3().crossVectors(right, _fwd).normalize();
+const COLS = Math.ceil(Math.sqrt(N * 1.55)), ROWS = Math.ceil(N / COLS), SP = 1.02;
+const invCenter = new THREE.Vector3(0, 8, 1);
+const slots = bricks.map((b, i) => {
+  const c = i % COLS, r = Math.floor(i / COLS);
+  return invCenter.clone().addScaledVector(right, (c - (COLS - 1) / 2) * SP).addScaledVector(up2, ((ROWS - 1) / 2 - r) * SP);
+});
+
+/* ---------- timeline ---------- */
+const $ = id => document.getElementById(id);
+const dummy = new THREE.Object3D(), tmpC = new THREE.Color(), grey = new THREE.Color();
+let time = 0, playing = true;
+const params = new URLSearchParams(location.search);
+if (params.has('t')) { time = clamp01(parseFloat(params.get('t')) / DUR) * DUR; playing = false; }
+
+const stageOf = t => t < 7 ? 1 : t < 13 ? 2 : t < 17 ? 3 : t < 23 ? 4 : t < 29 ? 5 : 6;
+
+function update(t) {
+  const explode = bump(t, 2.2, 4.2, 5.2, 6.8);
+  const wire = t >= 7 && t < 13, wave = clamp01((t - 7) / 6);
+  const mono = sstep((t - 13) / .8) * (1 - sstep((t - 16.6) / .6));
+  const roofOnly = sstep((t - 13.6) / .6) * (1 - sstep((t - 16.4) / .6));
+  const closeF = bump(t, 17, 18.2, 22, 23.2);
+  const weakOn = t >= 17.4 && t < 20.8;
+  placeCamera(closeF);
+
+  for (let i = 0; i < N; i++) {
+    const b = bricks[i];
+    const pos = b.home.clone(), scl = b.scale.clone();
+    let ry = b.rotY, rx = b.rx, rz = b.rz;
+    // 0–7 layer explode → reassemble
+    pos.y += explode * (PARTS.indexOf(b.part) * 1.15 + b.level * 3.2);
+    pos.x += explode * b.home.x * 0.055; pos.z += explode * b.home.z * 0.055;
+    ry += explode * b.spin * 2.4; rx += explode * b.spin * .7;
+    // 13–17 roof only, rest → 20%
+    if (b.part !== '지붕' && roofOnly > 0) { scl.multiplyScalar(1 - .8 * roofOnly); pos.y -= roofOnly * .8; }
+    // 17–23 column close-up
+    if (b.hero) {
+      pos.x *= (1 - .72 * closeF); pos.z += closeF * 4.5; pos.y = 6.6 + (b.home.y - 6.6) * (1 + .3 * closeF);
+      scl.multiplyScalar(1 + .38 * closeF); ry *= (1 - closeF);
+    } else if (closeF > 0) {
+      scl.multiplyScalar(1 - .5 * closeF); pos.y -= closeF * 1.6;
+      pos.x += Math.sign(b.home.x || hash(i)) * closeF * 1.6; pos.z -= closeF * 1.2;
+    }
+    // 23–29 inventory grid (staggered), 29–32 fly back
+    let inv = 0;
+    if (t >= 23) {
+      inv = sstep(((t - 23) - (i / N) * 3.1) / 2.1);
+      if (t >= 29) inv *= 1 - sstep(((t - 29) - (i / N) * 1.4) / 1.5);
+      if (inv > 0) {
+        pos.lerp(slots[i], inv);
+        ry = lerp(ry, Math.PI / 4, inv); rx = lerp(rx, 0, inv); rz = lerp(rz, 0, inv);
+        scl.lerp(new THREE.Vector3(.84, Math.max(.34, b.scale.y * .8), .84), inv);
+      }
+    }
+    dummy.position.copy(pos);
+    dummy.rotation.set(rx, ry, rz);
+    dummy.scale.copy(scl);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    // colour
+    tmpC.copy(b.color);
+    if (mono > 0) { const l = .299 * tmpC.r + .587 * tmpC.g + .114 * tmpC.b; grey.setRGB(l, l, l); tmpC.lerp(grey, mono * (b.part === '지붕' ? .45 : 1)); }
+    if (wire) {
+      if (b.level <= wave) tmpC.copy(ACCENT).lerp(BLUE, clamp01((wave - b.level) * 1.9));
+      else tmpC.lerp(ACCENT, .25);
+    }
+    if (b.part !== '지붕' && roofOnly > 0) tmpC.lerp(grey.setRGB(.75, .75, .75), roofOnly * .6);
+    if (b.weak && closeF > .3) {
+      if (weakOn) tmpC.copy(Math.sin(t * 11) > 0 ? ACCENT : new THREE.Color(0xFFD11A));
+      else if (t >= 20.8 && t < 23.2) { tmpC.copy(GREEN); }
+    }
+    mesh.setColorAt(i, tmpC);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mat.wireframe = wire;
+
+  /* HUD */
+  const st = stageOf(t);
+  $('stageBig').innerHTML = `0<em>${st}</em>`;
+  $('stageDots').innerHTML = '●○○○○○'.split('').map((d, i) => i === st - 1 ? `<b>●</b>` : '○').join('');
+  const dimP = sstep(t / 3), dimOp = (t < 7.5 ? 1 - sstep((t - 6.3) / 1) : 0);
+  $('dims').style.opacity = dimOp;
+  $('dimW').textContent = Math.round(dimsCm.w * dimP).toLocaleString();
+  $('dimH').textContent = Math.round(dimsCm.h * dimP).toLocaleString();
+  $('dimD').textContent = Math.round(dimsCm.d * dimP).toLocaleString();
+  bboxHelper.visible = t < 7.2; bboxHelper.material.opacity = 1 - sstep((t - 6.2) / .9);
+  scene.userData.dimLines.visible = t < 7.2;
+  scene.userData.dimLines.material.opacity = bboxHelper.material.opacity;
+  const roofOp = bump(t, 13.4, 14, 16.4, 17);
+  $('roofCallout').style.opacity = roofOp;
+  $('roofCount').textContent = Math.round((counts['지붕'] || 0) * sstep((t - 13.6) / 1.6)).toLocaleString();
+  const wb = $('warnBadge');
+  if (t > 17.4 && t < 20.8) { wb.style.opacity = 1; wb.className = 'hud'; wb.textContent = '⚠ 1'; }
+  else if (t >= 20.8 && t < 23.2) { wb.style.opacity = 1; wb.className = 'hud ok'; wb.textContent = '✓ 0'; }
+  else wb.style.opacity = 0;
+  const statP = sstep((t - 29) / 2.6);
+  $('stats').style.opacity = t < 29 ? 0 : statP;
+  $('stBricks').textContent = Math.round(N * statP).toLocaleString();
+  $('stStage').textContent = Math.round(6 * statP);
+  $('stParts').textContent = Math.round(PARTS.length * statP);
+  $('stTime').textContent = Math.round(genMs * statP);
+  $('stErr').textContent = '0';
+  $('stWarn').textContent = t >= 20.8 ? '0' : (t > 17.4 ? '1' : '0');
+  $('clock').innerHTML = `${t.toFixed(1)}<small> / ${DUR.toFixed(1)}</small>`;
+  const sl = $('slider'); if (document.activeElement !== sl) sl.value = t;
+}
+
+/* ---------- controls ---------- */
+$('playBtn').onclick = () => { playing = !playing; $('playBtn').textContent = playing ? '❚❚' : '▶'; };
+$('slider').addEventListener('input', e => { time = parseFloat(e.target.value); update(time); });
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); frameCamera(); });
+if (!playing) $('playBtn').textContent = '▶';
+
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = (now - last) / 1000; last = now;
+  if (playing) { time = (time + dt) % DUR; }
+  update(time);
+  renderer.render(scene, camera);
+  window.__READY__ = true;
+}
+window.__PALACE__ = {
+  bricks: N, counts, types: typeSet.size, parts: PARTS.length, genMs, dimsCm,
+  setTime(t) { time = ((t % DUR) + DUR) % DUR; update(time); renderer.render(scene, camera); },
+  getTime: () => time
+};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

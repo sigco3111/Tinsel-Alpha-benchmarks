@@ -1,0 +1,10 @@
+품명,수량,핵심 사양,공식 출처 URL,비고
+ESP32-S3-DevKitC-1-N16R8,1,"ESP32-S3-WROOM-1, 16MB Flash, 8MB Octal PSRAM, PCB 안테나",https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html,"변형 고정. GPIO35-37는 옥탈 PSRAM 점유로 미사용"
+SSD1306 OLED 브레이크아웃 0.96인치 I2C,1,"128x64, SSD1306, I2C 주소 0x3C, 3.3V",https://learn.adafruit.com/monochrome-oled-breakouts,"Adafruit 0.96인치 STEMMA QT 계열 문서 기준"
+전환형 푸시 버튼 (6mm 택트),3,"REC 1개 + 장면 이전/다음 2개, 접점-그라운드",https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf,"INPUT_PULLUP 사용. 구체 제조사/part는 구매 시 확정 (미확정)"
+빨간 LED 5mm,1,"순방향전압 약 2.0V 가정",https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf,"GPIO7에서 220Ω 직렬 구동"
+저항 220Ω,1,"1/4W, LED 전류 제한","—","EIA 코드. 공식 출처는 저항 제조사 데이터시트 우선 (미확정)"
+USB 케이블 (데이터),1,"USB 2.0 이상, 충전 전용 케이블 제외",https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html,"네이티브 USB 포트 연결용"
+점퍼 와이어 / 브레드보드,1조,"프로토타입 배선용","—","핀 연결은 WIRING.md 참조"
+케이스 (3D 프린팅 출력물),1조,"enclosure/enclosure.scad 파라메트릭 원본 + STL",https://openscad.org/,"공차 가정 0.4mm. 실측 보드 치수는 실물 확인 필요"
+M3 나사,4,"케이스 고정용","—","길이는 케이스 설계 기준 (미확정)"

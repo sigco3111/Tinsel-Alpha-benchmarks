@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>한강시</title>
+<style>
+ html,body{margin:0;height:100%;overflow:hidden;background:#9db8c8;font-family:"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff}
+ canvas{display:block}
+ .hud{position:fixed;z-index:5;pointer-events:none;text-shadow:0 1px 4px #0009}
+ #title{top:14px;left:18px;font-weight:900;font-size:22px;letter-spacing:2px}
+ #mission{top:56px;left:18px;background:#0008;border-radius:10px;padding:10px 14px;max-width:340px;font-size:14px;line-height:1.5}
+ #mission b{color:#ffb25e}
+ #wanted{top:14px;right:18px;font-size:28px;letter-spacing:4px;color:#ffd23f}
+ #timer{top:56px;right:18px;font-family:ui-monospace,Menlo,monospace;font-size:22px;background:#0008;padding:6px 12px;border-radius:8px}
+ #speed{right:22px;bottom:22px;text-align:right}
+ #speed .v{font-family:ui-monospace,Menlo,monospace;font-size:52px;font-weight:800;line-height:1}
+ #speed .u{font-size:12px;opacity:.8}
+ #keys{left:18px;bottom:16px;background:#0007;border-radius:10px;padding:9px 13px;font-size:12.5px;line-height:1.65}
+ #keys b{background:#fff;color:#222;border-radius:4px;padding:0 5px;font-family:ui-monospace,monospace}
+ #mapWrap{right:18px;bottom:104px;background:#0008;border:2px solid #fff6;border-radius:12px;padding:6px}
+ #map{display:block;border-radius:8px}
+ #prompt{left:50%;bottom:118px;transform:translateX(-50%);background:#E8612C;color:#fff;font-weight:800;border-radius:999px;padding:9px 20px;font-size:16px;opacity:0;transition:opacity .15s}
+ #toast{left:50%;top:86px;transform:translateX(-50%);background:#000a;border-radius:10px;padding:10px 18px;font-size:16px;opacity:0;transition:opacity .2s}
+ #day{top:14px;left:50%;transform:translateX(-50%);font-size:13px;background:#0007;padding:5px 14px;border-radius:999px}
+</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<div class="hud" id="title">한 강 시</div>
+<div class="hud" id="day">☀ 낮</div>
+<div class="hud" id="mission"><b>주황 비콘</b>으로 가서 <b>E</b> — 배달 / 추적 회피 / 옥상 레이스</div>
+<div class="hud" id="wanted">☆☆☆</div>
+<div class="hud" id="timer" style="display:none">0.0</div>
+<div class="hud" id="toast"></div>
+<div class="hud" id="prompt"></div>
+<div class="hud" id="keys"><b>W</b><b>A</b><b>S</b><b>D</b> 이동 · <b>Shift</b> 달리기 · <b>Space</b> 점프/드리프트<br><b>F</b> 차량 승하차 · <b>E</b> 미션 · <b>R</b> 시작점 복귀 · 드래그 시점</div>
+<div class="hud" id="mapWrap"><canvas id="map" width="168" height="168"></canvas></div>
+<div class="hud" id="speed"><div class="v" id="speedV">0</div><div class="u">km/h</div></div>
+
+<script type="module">
+import * as THREE from 'three';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,f)=>a+(b-a)*f;
+let seed=1234567; const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+const rr=(a,b)=>a+rnd()*(b-a);
+
+// renderer/scene
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9db8c8); scene.fog=new THREE.Fog(0x9db8c8,180,520);
+const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,0.1,1200);
+const sun=new THREE.DirectionalLight(0xffffff,2.2); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-160;sun.shadow.camera.right=160;sun.shadow.camera.top=160;sun.shadow.camera.bottom=-160;
+scene.add(sun,sun.target,new THREE.HemisphereLight(0xcfe8ff,0x6b7a5e,0.9));
+const lampMat=new THREE.MeshStandardMaterial({color:0x555555,emissive:0xffca7a,emissiveIntensity:0});
+
+// ground / river / roads
+const WORLD=360;
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(900,900),new THREE.MeshStandardMaterial({color:0x7e9a68,roughness:1}));
+ground.rotation.x=-Math.PI/2; ground.position.y=-0.15; ground.receiveShadow=true; scene.add(ground);
+const river=new THREE.Mesh(new THREE.PlaneGeometry(900,64),new THREE.MeshStandardMaterial({color:0x3d7ea6,roughness:.25,metalness:.1}));
+river.rotation.x=-Math.PI/2; river.position.set(0,0.06,-70); river.receiveShadow=true; scene.add(river);
+// banks
+for(const z of[-104,-36]){const b=new THREE.Mesh(new THREE.BoxGeometry(900,1.2,4),new THREE.MeshStandardMaterial({color:0xb8a888}));b.position.set(0,0.4,z);scene.add(b);}
+
+// road grid (skip river band z -102..-38 except bridges)
+const roadMat=new THREE.MeshStandardMaterial({color:0x3c4147,roughness:.95});
+const walkMat=new THREE.MeshStandardMaterial({color:0xbdb6a6,roughness:1});
+function slab(w,d,x,z,mat,y=0.02,h=0.08){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.receiveShadow=true;scene.add(m);return m;}
+const gridLines=[]; // street centre lines x = -150,-90,-30,30,90,150 ; z similar south side
+const streetX=[-150,-90,-30,30,90,150], streetZ=[-10,50,110,170];
+for(const x of streetX){
+  slab(10,340,x,65,roadMat); // north-south through river gap visually bridged below
+  scene.remove(scene.children[scene.children.length-1]); // rebuilt with river gap below
+  slab(10,262,x,72,roadMat); // z -59..203 south(?) simplified
+  slab(10,52,x,-128,roadMat);
+}
+for(const z of streetZ) slab(340,10,0,z,roadMat);
+for(const z of[-128,-160]) slab(340,10,0,z,roadMat);
+// centre dashes
+const dashGeo=new THREE.BoxGeometry(0.35,0.06,3);
+const dashes=new THREE.InstancedMesh(dashGeo,new THREE.MeshBasicMaterial({color:0xf5d76e}),600);
+let di=0; const dummy=new THREE.Object3D();
+for(const x of streetX) for(let z=-150;z<200 && di<600;z+=7){ if(z>-105&&z<-35) continue; dummy.position.set(x,0.1,z); dummy.rotation.set(0,0,0); dummy.updateMatrix(); dashes.setMatrixAt(di++,dummy.matrix);}
+for(const z of streetZ) for(let x=-165;x<170 && di<600;x+=7){ dummy.position.set(x,0.1,z); dummy.rotation.set(0,Math.PI/2,0); dummy.updateMatrix(); dashes.setMatrixAt(di++,dummy.matrix);}
+dashes.count=di; scene.add(dashes);
+// bridges (2)
+for(const bx of[-90,90]){
+  const deck=new THREE.Mesh(new THREE.BoxGeometry(13,1.4,72),new THREE.MeshStandardMaterial({color:0x8d99a8})); deck.position.set(bx,1.1,-70); deck.castShadow=deck.receiveShadow=true; scene.add(deck);
+  for(const s of[-1,1]){const r=new THREE.Mesh(new THREE.BoxGeometry(.6,1.1,72),new THREE.MeshStandardMaterial({color:0xd97742}));r.position.set(bx+s*6,2.2,-70);scene.add(r);}
+  for(const zz of[-96,-70,-44]){const p=new THREE.Mesh(new THREE.BoxGeometry(9,2.4,4),new THREE.MeshStandardMaterial({color:0x6f7b8a}));p.position.set(bx,0.2,zz);scene.add(p);}
+}
+// elevated road (east-west, z=80, y=7)
+const elev=new THREE.Mesh(new THREE.BoxGeometry(360,1,9),new THREE.MeshStandardMaterial({color:0x9aa3ae}));
+elev.position.set(0,7,80); elev.castShadow=elev.receiveShadow=true; scene.add(elev);
+for(let x=-170;x<=170;x+=34){const p=new THREE.Mesh(new THREE.BoxGeometry(2.5,7,7),new THREE.MeshStandardMaterial({color:0x7d8794}));p.position.set(x,3.5,80);scene.add(p);}
+
+// buildings: blocks between streets, distinct character per block
+const colliders=[]; // {minX,maxX,minZ,maxZ}
+const winMats=[];
+function neonSign(x,y,z,ry,text){
+  const c=document.createElement('canvas');c.width=256;c.height=80;const g=c.getContext('2d');
+  g.fillStyle='#14161a';g.fillRect(0,0,256,80);g.font='bold 44px sans-serif';g.textAlign='center';
+  g.shadowColor='#ff8c3a';g.shadowBlur=18;g.fillStyle='#ffd9ae';g.fillText(text,128,54);
+  const tex=new THREE.CanvasTexture(c);
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(7,2.2),new THREE.MeshBasicMaterial({map:tex}));
+  m.position.set(x,y,z);m.rotation.y=ry;scene.add(m);
+  const l=new THREE.PointLight(0xff9a4d,0,22); l.position.set(x,y,z); scene.add(l); lampLights.push(l);
+}
+const lampLights=[];
+const palette=[0xb8c0cc,0xd8cfbc,0x9fb4c4,0xc9a689,0xa8b8a0,0xcfb8b8,0x8fa3b8,0xe0d6c2];
+const shopNames=['편의점','약국','식당','미용실','문구','카페','서점','치킨'];
+function building(x,z,w,d,h,dense){
+  const col=palette[Math.floor(rnd()*palette.length)];
+  const m=new THREE.MeshStandardMaterial({color:col,roughness:.85});
+  const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); b.position.set(x,h/2,z); b.castShadow=b.receiveShadow=true; scene.add(b);
+  // windows via instanced-ish small planes merged rows (limit)
+  const rows=Math.min(14,Math.floor(h/3)), cols=Math.min(8,Math.floor(w/3));
+  const wg=new THREE.PlaneGeometry(1.4,1.7);
+  const wm=new THREE.MeshStandardMaterial({color:0x2c3e50,emissive:0xffca7a,emissiveIntensity:0,roughness:.3});
+  winMats.push(wm);
+  const inst=new THREE.InstancedMesh(wg,wm,rows*cols);
+  let k=0;
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    if(rnd()<.35){dummy.position.set(x-w/2+ (c+.5)*w/cols, 2+r*3, z+d/2+0.06);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);}
+    else{dummy.position.set(0,-50,0);}
+    dummy.updateMatrix(); if(k<rows*cols) inst.setMatrixAt(k++,dummy.matrix);
+  }
+  scene.add(inst);
+  colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
+  if(h<9 && rnd()<.5) neonSign(x, h-1.2, z+d/2+0.25, 0, shopNames[Math.floor(rnd()*shopNames.length)]);
+  return b;
+}
+// south district blocks
+for(let bx=-2;bx<=2;bx++) for(let bz=0;bz<=3;bz++){
+  const cx=bx*60 + (bx===0?0:0), cz=20+bz*50;
+  const business = Math.abs(bx)<=1 && bz<=1;
+  const n = business?2:3;
+  for(let i=0;i<n;i++){
+    const w=rr(14,22), d=rr(14,20), h=business?rr(28,58):rr(7,18);
+    const x=clamp(cx+rr(-16,16),-175,175), z=clamp(cz+rr(-13,13),-25,195);
+    // keep off streets approx
+    building(x,z,w,d,h,business);
+  }
+}
+// north district
+for(let i=0;i<14;i++) building(rr(-170,170), rr(-185,-115), rr(14,24), rr(14,20), rr(8,30), false);
+// street lamps
+{
+  const poleG=new THREE.CylinderGeometry(.09,.12,5.4,6), headG=new THREE.SphereGeometry(.32,10,8);
+  const poles=new THREE.InstancedMesh(poleG,new THREE.MeshStandardMaterial({color:0x444c55}),120);
+  const heads=new THREE.InstancedMesh(headG,lampMat,120);
+  let k=0;
+  const put=(x,z)=>{ if(k>=120)return; dummy.scale.set(1,1,1); dummy.rotation.set(0,0,0);
+    dummy.position.set(x,2.7,z); dummy.updateMatrix(); poles.setMatrixAt(k,dummy.matrix);
+    dummy.position.set(x,5.5,z); dummy.updateMatrix(); heads.setMatrixAt(k,dummy.matrix); k++; };
+  for(const x of streetX) for(let z=-160;z<200;z+=28){ if(z>-108&&z<-32)continue; put(x+6,z); put(x-6,z+14); }
+  for(const z of streetZ) for(let x=-165;x<170;x+=34) put(x,z+6);
+  poles.count=heads.count=k; scene.add(poles,heads);
+}
+// trees
+{
+  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.18,.25,2.4,6),new THREE.MeshStandardMaterial({color:0x6e4f33}),140);
+  const crown=new THREE.InstancedMesh(new THREE.SphereGeometry(1.7,10,8),new THREE.MeshStandardMaterial({color:0x5d8a4a,roughness:1}),140);
+  let k=0,guard=0;
+  while(k<140&&guard++<6000){ const x=rr(-185,185),z=rr(-195,205); if(Math.abs(z+70)<36)continue;
+    // keep spawn viewpoint, roads, buildings and beacon clear of trees (spawn 30,42)
+    if(Math.hypot(x-30,z-42)<17) continue;
+    if(x>13&&x<47&&z>28&&z<66) continue; // initial camera corridor south of spawn
+    if(streetX.some(sx=>Math.abs(x-sx)<7.5)||streetZ.some(sz=>Math.abs(z-sz)<7.5)) continue;
+    if(colliders.some(b=>x>b.minX-3&&x<b.maxX+3&&z>b.minZ-3&&z<b.maxZ+3)) continue;
+    if(Math.hypot(x-30,z-50)<8) continue;
+    dummy.rotation.set(0,rnd()*3,0); const s=rr(.8,1.4); dummy.scale.set(s,s,s);
+    dummy.position.set(x,1.2*s,z); dummy.updateMatrix(); trunk.setMatrixAt(k,dummy.matrix);
+    dummy.position.set(x,(2.4+1.4)*s,z); dummy.updateMatrix(); crown.setMatrixAt(k,dummy.matrix); k++; }
+  trunk.count=crown.count=k; trunk.castShadow=crown.castShadow=true; scene.add(trunk,crown);
+}
+
+// traffic lights
+const lights=[];
+for(const x of streetX) for(const z of streetZ){
+  const pole=new THREE.Group();
+  const p=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,6,6),new THREE.MeshStandardMaterial({color:0x333a42})); p.position.y=3; pole.add(p);
+  const box=new THREE.Mesh(new THREE.BoxGeometry(.55,1.5,.4),new THREE.MeshStandardMaterial({color:0x1c1f24})); box.position.set(0,5.4,0); pole.add(box);
+  const cols=[0xff4444,0xffcc33,0x33dd66].map(c=>{const s=new THREE.Mesh(new THREE.SphereGeometry(.17,8,8),new THREE.MeshBasicMaterial({color:c}));pole.add(s);return s;});
+  cols[0].position.set(0,5.85,.22); cols[1].position.set(0,5.4,.22); cols[2].position.set(0,4.95,.22);
+  pole.position.set(x+5.6,0,z+5.6); pole.rotation.y=Math.PI; scene.add(pole);
+  lights.push({cols,phase:((x+z)/40)%12});
+}
+
+// characters (player / pedestrians / patrol) simple capsule people
+function person(color){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.CapsuleGeometry(.38,0.9,4,10),new THREE.MeshStandardMaterial({color,roughness:.8})); body.position.y=1.05; body.castShadow=true; g.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.27,12,10),new THREE.MeshStandardMaterial({color:0xf0c8a0})); head.position.y=1.95; g.add(head);
+  scene.add(g); return g;
+}
+const SPAWN={x:30,z:42};
+const player=person(0xE8612C); player.position.set(SPAWN.x,0,SPAWN.z);
+let py=0, pvy=0, grounded=true;
+const playerState={heading:Math.PI, speed:0};
+
+// cars
+function carMesh(color,patrol=false){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.9,.62,4.3),new THREE.MeshStandardMaterial({color,roughness:.35,metalness:.3})); body.position.y=.62; body.castShadow=true; g.add(body);
+  const cab=new THREE.Mesh(new THREE.BoxGeometry(1.65,.55,2.1),new THREE.MeshStandardMaterial({color:patrol?0xe8ecf2:0x223243,roughness:.2,metalness:.4})); cab.position.set(0,1.12,-.15); g.add(cab);
+  const wg=new THREE.CylinderGeometry(.36,.36,.28,12); const wm=new THREE.MeshStandardMaterial({color:0x181a1c});
+  const wheels=[];
+  for(const [x,z] of [[-.95,1.35],[.95,1.35],[-.95,-1.35],[.95,-1.35]]){
+    const w=new THREE.Mesh(wg,wm); w.rotation.z=Math.PI/2; w.position.set(x,.36,z); g.add(w); wheels.push(w);
+  }
+  if(patrol){ const bar=new THREE.Mesh(new THREE.BoxGeometry(1.3,.22,.5),new THREE.MeshStandardMaterial({color:0x2233ff,emissive:0x2244ff,emissiveIntensity:1.4})); bar.position.set(0,1.52,-.15); g.add(bar); g.userData.bar=bar; }
+  scene.add(g); return {group:g,wheels};
+}
+const cars=[];
+const carCols=[0xc94f42,0x4a7fb5,0xe0c84a,0x7a9e7e,0xd8d8dc,0x8a5fb5,0x4ab5a5];
+for(let i=0;i<14;i++){
+  const c=carMesh(carCols[i%carCols.length]);
+  const onX = i%2===0;
+  const lane = onX? streetX[i%streetX.length]+ (i%4<2?-2.2:2.2) : 0;
+  c.group.position.set(onX?lane:rr(-160,160),0,onX?rr(-150,190):streetZ[i%streetZ.length]+(i%4<2?-2.2:2.2));
+  if(onX) c.group.rotation.y = lane<0?0:Math.PI;
+  cars.push({...c,state:'parked',speed:0,heading:c.group.rotation.y,driverAI:true,onX,dir:1,phase:rnd()*6});
+}
+// hero car always available near spawn
+const heroCar=carMesh(0xE8612C); heroCar.group.position.set(35.5,0,46); heroCar.group.rotation.y=.4;
+cars.push({...heroCar,state:'parked',speed:0,heading:.4,driverAI:false,onX:false,dir:1,hero:true,phase:0});
+const patrols=[];
+for(let i=0;i<3;i++){ const p=carMesh(0xf2f2f2,true); p.group.position.set(-120+i*90,0,-120); patrols.push({...p,heading:0,speed:0}); }
+
+// pedestrians
+const peds=[];
+for(let i=0;i<18;i++){ const p=person([0x4a7fb5,0x7a9e7e,0xd8b04a,0x9a7ab5,0xc98a9a][i%5]);
+  p.position.set(rr(-160,160),0,rr(-20,190)); peds.push({g:p,t:rnd()*10,speed:rr(.8,1.6),dir:rnd()<.5?-1:1,axis:rnd()<.5?'x':'z'}); }
+
+// mission system
+let wanted=0, wantedTimer=0;
+let mission=null; // {type,stage,timer,targets[],idx}
+const beacon=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,10,20,1,true),new THREE.MeshBasicMaterial({color:0xff7a2a,transparent:true,opacity:.45,side:THREE.DoubleSide}));
+beacon.position.set(30,5,50); scene.add(beacon);
+const beaconRing=new THREE.Mesh(new THREE.RingGeometry(2.2,2.8,32),new THREE.MeshBasicMaterial({color:0xff7a2a,side:THREE.DoubleSide}));
+beaconRing.rotation.x=-Math.PI/2; beaconRing.position.set(30,.15,50); scene.add(beaconRing);
+const checkpoints=[];
+function makeCheckpoint(x,y,z){
+  const m=new THREE.Mesh(new THREE.TorusGeometry(2.4,.28,10,28),new THREE.MeshBasicMaterial({color:0xffb25e}));
+  m.position.set(x,y,z); m.visible=false; scene.add(m); checkpoints.push(m); return m;
+}
+function toast(msg,ms=2600){const t=document.getElementById('toast');t.textContent=msg;t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,ms);}
+function setMissionText(html){document.getElementById('mission').innerHTML=html;}
+function startMission(){
+  const types=['delivery','evade','race']; const idx=Math.floor(rnd()*3); const type=types[idx];
+  checkpoints.forEach(c=>c.visible=false);
+  if(type==='delivery'){
+    const tx=streetX[Math.floor(rnd()*streetX.length)], tz=streetZ[Math.floor(rnd()*streetZ.length)];
+    mission={type,timer:75,target:new THREE.Vector3(tx,0,tz),stage:'go'};
+    beacon.position.set(tx,5,tz); beaconRing.position.set(tx,.15,tz);
+    setMissionText('<b>배달</b> — 주황 비콘까지 이동하세요<br>제한 시간 <b>75초</b>');
+    toast('배달 시작! 비콘으로 이동하세요');
+  }else if(type==='evade'){
+    wanted=2; wantedTimer=0;
+    mission={type,timer:40,stage:'run'};
+    patrols.forEach((p,i)=>{p.group.position.set(player.position.x+(i-1)*22-30,0,player.position.z-28);});
+    setMissionText('<b>추적 따돌리기</b> — 순찰차를 40초 따돌리세요<br>멈추면 수배가 내려갑니다');
+    toast('수배 레벨 상승! 도망치세요');
+  }else{
+    const pts=[[30,3,110],[30,3,170],[-30,9,80],[-90,3,50],[90,3,50]];
+    pts.forEach(([x,y,z])=>makeCheckpoint(x,y,z));
+    mission={type,timer:90,idx:0,stage:'race'};
+    checkpoints[0].visible=true;
+    setMissionText('<b>옥상 레이스</b> — 빛나는 링을 순서대로 통과<br>제한 시간 <b>90초</b>');
+    toast('레이스 시작! 첫 링으로 가세요');
+  }
+  document.getElementById('timer').style.display='block';
+}
+function endMission(ok,msg){
+  mission=null; wanted=0; checkpoints.forEach(c=>c.visible=false);
+  document.getElementById('timer').style.display='none';
+  beacon.position.set(30,5,50); beaconRing.position.set(30,.15,50);
+  setMissionText('<b>주황 비콘</b>으로 가서 <b>E</b> — 배달 / 추적 회피 / 옥상 레이스');
+  if(ok){ wanted=0; }
+  toast(msg);
+}
+
+// input
+const keys={}; let inCar=null;
+addEventListener('keydown',e=>{ keys[e.code]=true;
+  if(e.code==='KeyF') toggleCar();
+  if(e.code==='KeyE' && !mission && nearBeacon()) startMission();
+  if(e.code==='KeyR'){ if(inCar){} player.position.set(SPAWN.x,0,SPAWN.z); py=0;pvy=0; playerState.heading=Math.PI; if(inCar) exitCar(true); toast('시작점으로 복귀'); }
+  if(e.code==='Space') e.preventDefault();
+});
+addEventListener('keyup',e=>keys[e.code]=false);
+let dragYaw=0,dragPitch=.42,dragging=false,lastX=0,lastY=0;
+addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;});
+addEventListener('pointermove',e=>{ if(!dragging)return; dragYaw-=(e.clientX-lastX)*.005; dragPitch=clamp(dragPitch+(e.clientY-lastY)*.004,.12,1.2); lastX=e.clientX;lastY=e.clientY;});
+addEventListener('pointerup',()=>dragging=false);
+// touch buttons minimal: tap prompt acts as E/F
+document.getElementById('prompt').addEventListener('pointerdown',()=>{ if(inCar) toggleCar(); else if(nearCar()) toggleCar(); else if(!mission&&nearBeacon()) startMission(); });
+
+function nearBeacon(){ const f=inCar?inCar.group.position:player.position; return Math.hypot(f.x-beacon.position.x,f.z-beacon.position.z)<4.5; }
+function nearCar(){ let best=null,bd=1e9; for(const c of cars){const d=c.group.position.distanceTo(player.position); if(d<bd){bd=d;best=c;}} return bd<4.2?best:null; }
+function promptShow(txt,show){const p=document.getElementById('prompt');p.textContent=txt;p.style.opacity=show?1:0;}
+function toggleCar(){ if(inCar) exitCar(); else { const c=nearCar(); if(c) enterCar(c); } }
+function enterCar(c){
+  inCar=c; c.state='driven'; player.visible=false;
+  toast('차량 탑승 — F로 하차');
+}
+function exitCar(reset=false){
+  if(!inCar)return;
+  const p=inCar.group.position;
+  player.position.set(p.x+2.6,0,p.z+1.2); player.visible=true;
+  inCar.state='parked'; inCar.speed=0; inCar=null; py=0;pvy=0;
+}
+
+function collide(pos,r=.7){
+  for(const b of colliders){
+    if(pos.x>b.minX-r&&pos.x<b.maxX+r&&pos.z>b.minZ-r&&pos.z<b.maxZ+r){
+      const dxl=Math.abs(pos.x-b.minX),dxr=Math.abs(pos.x-b.maxX),dzl=Math.abs(pos.z-b.minZ),dzr=Math.abs(pos.z-b.maxZ);
+      const m=Math.min(dxl,dxr,dzl,dzr);
+      if(m===dxl)pos.x=b.minX-r; else if(m===dxr)pos.x=b.maxX+r; else if(m===dzl)pos.z=b.minZ-r; else pos.z=b.maxZ+r;
+    }
+  }
+  // river block (except bridges x near -90/90)
+  if(pos.z>-104&&pos.z<-36){
+    const onBridge=Math.abs(pos.x+90)<5.5||Math.abs(pos.x-90)<5.5;
+    if(!onBridge){ pos.z = pos.z<-70? -104: -36; }
+  }
+  pos.x=clamp(pos.x,-205,205); pos.z=clamp(pos.z,-215,220);
+}
+function lightIsRed(x,z){
+  // nearest traffic light phase: cycle 12s, red+amber first 7s for NS depending
+  let best=null,bd=1e9;
+  for(const L of lights){ const p=L.cols[0].parent.position; const d=Math.hypot(p.x-x,p.z-z); if(d<bd){bd=d;best=L;} }
+  if(!best||bd>26) return false;
+  const ph=((performance.now()/1000+best.phase)%12);
+  return ph<7;
+}
+
+// minimap
+const mapCtx=document.getElementById('map').getContext('2d');
+function drawMap(){
+  const W=168, sc=W/440;
+  mapCtx.fillStyle='#5d7d4a'; mapCtx.fillRect(0,0,W,W);
+  mapCtx.fillStyle='#3d7ea6'; mapCtx.fillRect(0,( - (-36))*sc, W, 68*sc); // river approx
+  mapCtx.fillStyle='#3c4147';
+  for(const x of streetX) mapCtx.fillRect((x+220)*sc-1,0,2,W);
+  for(const z of streetZ) mapCtx.fillRect(0,(z+220)*sc-1,W,2);
+  mapCtx.fillStyle='#ff7a2a'; mapCtx.beginPath(); mapCtx.arc((beacon.position.x+220)*sc,(beacon.position.z+220)*sc,4,0,7); mapCtx.fill();
+  mapCtx.fillStyle='#fff';
+  for(const c of cars){mapCtx.fillRect((c.group.position.x+220)*sc-1.5,(c.group.position.z+220)*sc-1.5,3,3);}
+  mapCtx.fillStyle='#ff3b30';
+  for(const p of patrols){mapCtx.beginPath();mapCtx.arc((p.group.position.x+220)*sc,(p.group.position.z+220)*sc,3,0,7);mapCtx.fill();}
+  const fp=inCar?inCar.group.position:player.position;
+  mapCtx.fillStyle='#E8612C'; mapCtx.beginPath(); mapCtx.arc((fp.x+220)*sc,(fp.z+220)*sc,4.5,0,7); mapCtx.fill();
+  mapCtx.strokeStyle='#fff'; mapCtx.stroke();
+}
+
+// day cycle
+let dayT=0.18; // 0..1 (180s full)
+const skyDay=new THREE.Color(0x9db8c8), skyNight=new THREE.Color(0x101827), skyDusk=new THREE.Color(0xe8a06a);
+function phaseName(t){ return t<.42?'☀ 낮': t<.58?'🌇 노을':'🌙 밤'; }
+function updateDay(dt){
+  dayT=(dayT+dt/180)%1;
+  let sky, sunI, lampI, winI, neonI;
+  if(dayT<.42){ const f=dayT/.42; sky=skyDay.clone().lerp(new THREE.Color(0xbfd9ee),f); sunI=2.2; lampI=0; winI=0; neonI=0; }
+  else if(dayT<.58){ const f=(dayT-.42)/.16; sky=skyDay.clone().lerp(skyDusk,Math.sin(Math.min(1,f)*Math.PI*.7)); sunI=lerp(2.2,.55,f); lampI=lerp(0,1.4,f); winI=f*.8; neonI=f; }
+  else { const f=(dayT-.58)/.42; sky=skyDusk.clone().lerp(skyNight,Math.min(1,f*2)); sunI=lerp(.55,.12,f); lampI=1.6; winI=1; neonI=1; }
+  scene.background.copy(sky); scene.fog.color.copy(sky);
+  sun.intensity=sunI; sun.color.setHSL(.1,.3,lerp(.65,.9,sunI/2.2||0));
+  const ang=dayT*Math.PI*2;
+  // focus target follows player for shadows
+  const fp=inCar?inCar.group.position:player.position;
+  sun.target.position.copy(fp);
+  sun.position.set(fp.x+Math.cos(ang)*90, 60+Math.sin(ang)*30, fp.z+40);
+  lampMat.emissiveIntensity=lampI;
+  for(const m of winMats) m.emissiveIntensity=winI*.9;
+  for(const l of lampLights) l.intensity=neonI*14;
+  document.getElementById('day').textContent=phaseName(dayT);
+}
+
+// main loop
+const clock=new THREE.Clock();
+let speedKmh=0, carHeading=0, carSpeed=0, carDrift=0;
+function stepPlayer(dt){
+  const run=keys.ShiftLeft||keys.ShiftRight;
+  const sp=run?10.5:5.2;
+  let mx=0,mz=0;
+  const camYaw=dragYaw; // movement relative to camera yaw approx
+  const fwd=new THREE.Vector3(Math.sin(playerState.heading),0,Math.cos(playerState.heading));
+  // WASD relative to camera facing: use dragYaw + heading offset simpler: move in world axes rotated by camera
+  const sinY=Math.sin(dragYaw), cosY=Math.cos(dragYaw);
+  let ix=0,iz=0;
+  if(keys.KeyW)iz-=1; if(keys.KeyS)iz+=1; if(keys.KeyA)ix-=1; if(keys.KeyD)ix+=1;
+  const len=Math.hypot(ix,iz)||1;
+  mx=(ix*cosY - iz*sinY)/len; mz=(ix*sinY + iz*cosY)/len;
+  if(ix||iz){
+    player.position.x+=mx*sp*dt; player.position.z+=mz*sp*dt;
+    playerState.heading=Math.atan2(mx,mz);
+  }
+  // jump/gravity
+  if((keys.Space)&&grounded){pvy=8.2;grounded=false;}
+  pvy-=22*dt; py+=pvy*dt;
+  if(py<=0){py=0;pvy=0;grounded=true;}
+  player.position.y=py;
+  player.rotation.y=playerState.heading;
+  // walk bob
+  const moving=(ix||iz)?1:0;
+  player.position.y=py+Math.abs(Math.sin(performance.now()/140))*.08*moving;
+  collide(player.position,.7);
+}
+function stepCar(dt){
+  const c=inCar; if(!c)return;
+  const accel=keys.KeyW?26:0, brake=keys.KeyS?-18:0;
+  const maxF=34, maxR=-9;
+  carSpeed+=accel*dt; carSpeed+=brake*dt;
+  if(!keys.KeyW&&!keys.KeyS) carSpeed*=Math.pow(.35,dt); // coast
+  const drifting=keys.Space&&Math.abs(carSpeed)>6;
+  const turn=(keys.KeyA?1:0)-(keys.KeyD?1:0); // A left +
+  const steer=turn*1.9*dt*clamp(Math.abs(carSpeed)/9,0,1)*Math.sign(carSpeed||1);
+  carHeading+=steer*(drifting?1.55:1);
+  if(drifting){ carDrift=lerp(carDrift,turn*.5,.12); } else carDrift=lerp(carDrift,0,.18);
+  carSpeed=clamp(carSpeed,maxR,maxF);
+  const vx=Math.sin(carHeading+carDrift)*carSpeed, vz=Math.cos(carHeading+carDrift)*carSpeed;
+  c.group.position.x+=vx*dt; c.group.position.z+=vz*dt;
+  // elevated road snap: if on elev band, ride y=8.2 else ground/bridge
+  const onElev=Math.abs(c.group.position.z-80)<4.5;
+  let gy=0;
+  if(onElev) gy=7.8;
+  else if(c.group.position.z>-104&&c.group.position.z<-36) gy=1.95; // bridge deck top approx (deck centre1.1+0.7)
+  c.group.position.y=gy;
+  c.group.rotation.y=carHeading;
+  c.heading=carHeading; c.speed=carSpeed;
+  for(const w of c.wheels) w.rotation.x+=carSpeed*dt/0.36;
+  collide(c.group.position,1.4);
+  c.group.position.y=gy; // collide may clamp z; restore
+  speedKmh=Math.abs(carSpeed)*3.6;
+  // ramp wanted if speeding near patrol
+  if(Math.abs(carSpeed)>24 && wanted<1){ /* speed alone doesn't raise */ }
+  if(Math.abs(carSpeed)>20) for(const p of patrols){ if(p.group.position.distanceTo(c.group.position)<18 && wanted<2){ wanted=2; } }
+}
+function stepAI(dt){
+  const tNow=performance.now()/1000;
+  // traffic lights colours
+  for(const L of lights){
+    const ph=((tNow+L.phase)%12);
+    const red=ph<7, amber=ph>=7&&ph<9, green=ph>=9;
+    L.cols[0].material.color.set(red?0xff2222:0x551111);
+    L.cols[1].material.color.set(amber?0xffaa00:0x554400);
+    L.cols[2].material.color.set(green?0x22ee66:0x114422);
+  }
+  for(const c of cars){
+    if(c===inCar) continue;
+    if(c.state==='driven') continue;
+    // hero car parked forever AI off
+    if(c.hero){ c.speed=0; continue; }
+    const p=c.group.position;
+    // simple lane loop: move forward, turn at ends (manual steering to next waypoint)
+    c.phase+=dt;
+    // waypoint steering
+    if(!c.wp || p.distanceTo(c.wp)<6){
+      // pick next street intersection corner ahead
+      const dirs=[[0,190],[0,-150],[170,50],[-170,50],[30,170],[-30,-10]];
+      const d=dirs[Math.floor(rnd()*dirs.length)]; c.wp=new THREE.Vector3(d[0]+rr(-2,2),0,d[1]+rr(-2,2));
+    }
+    const to=c.wp.clone().sub(p); to.y=0; const dist=to.length();
+    const targetH=Math.atan2(to.x,to.z);
+    let dh=targetH-c.heading; while(dh>Math.PI)dh-=Math.PI*2; while(dh<-Math.PI)dh+=Math.PI*2;
+    c.heading+=clamp(dh,-1.6*dt,1.6*dt);
+    let targetSpeed=11;
+    if(redAhead(p,c.heading)) targetSpeed=0;
+    // avoid player/car ahead crude
+    const ahead=p.clone().add(new THREE.Vector3(Math.sin(c.heading)*7,0,Math.cos(c.heading)*7));
+    if(ahead.distanceTo(player.position)<4 && !inCar) targetSpeed=0;
+    c.speed=lerp(c.speed,targetSpeed,dt*2);
+    p.x+=Math.sin(c.heading)*c.speed*dt; p.z+=Math.cos(c.heading)*c.speed*dt;
+    p.y=0; if(p.z>-104&&p.z<-36) p.y=1.95;
+    // keep on roads crudely: if off, steer back handled by wp
+    c.group.rotation.y=c.heading;
+    for(const w of c.wheels) w.rotation.x+=c.speed*dt/0.36;
+  }
+  function redAhead(pos,heading){
+    const test=pos.clone().add(new THREE.Vector3(Math.sin(heading)*9,0,Math.cos(heading)*9));
+    return lightIsRed(test.x,test.z);
+  }
+  // pedestrians walk straight, reverse at bounds, pause at red-ish randomly
+  for(const ped of peds){
+    const p=ped.g.position;
+    if(ped.axis==='x'){ p.x+=ped.dir*ped.speed*dt; ped.g.rotation.y=ped.dir>0?Math.PI/2:-Math.PI/2; if(p.x>185||p.x<-185)ped.dir*=-1; }
+    else { p.z+=ped.dir*ped.speed*dt; ped.g.rotation.y=ped.dir>0?0:Math.PI; if(p.z>200||p.z<-190)ped.dir*=-1; }
+    p.y=Math.abs(Math.sin(tNow*7+ped.t*10))*.06;
+    collide(p,.45);
+  }
+  // patrols
+  for(const p of patrols){
+    const bar=p.group.userData.bar; if(bar) bar.material.emissiveIntensity=wanted>0?(Math.sin(tNow*12)>0?2.2:.3):.15;
+    if(wanted>0 && mission&&mission.type==='evade'){
+      const tp=inCar?inCar.group.position:player.position;
+      const to=tp.clone().sub(p.group.position); to.y=0;
+      const th=Math.atan2(to.x,to.z);
+      let dh=th-p.heading; while(dh>Math.PI)dh-=Math.PI*2; while(dh<-Math.PI)dh+=Math.PI*2;
+      p.heading+=clamp(dh,-2*dt,2*dt);
+      const d=to.length();
+      p.speed=lerp(p.speed, d>6?19:7, dt*1.6);
+      p.group.position.x+=Math.sin(p.heading)*p.speed*dt;
+      p.group.position.z+=Math.cos(p.heading)*p.speed*dt;
+      p.group.position.y=(p.group.position.z>-104&&p.group.position.z<-36)?1.95:0;
+      p.group.rotation.y=p.heading;
+      collide(p.group.position,1.3);
+    } else {
+      // cruise a loop slowly
+      p.speed=lerp(p.speed,0,dt*2);
+      p.group.position.y=0;
+    }
+  }
+}
+function updateMission(dt){
+  const timerEl=document.getElementById('timer');
+  const fp=inCar?inCar.group.position:player.position;
+  if(wanted>0){
+    wantedTimer+=dt;
+    // decay when far & slow/hidden: if nearest patrol >45 and speed low
+    const nearD=Math.min(...patrols.map(p=>p.group.position.distanceTo(fp)));
+    if(nearD>48 && Math.abs(inCar?carSpeed:0)<2){ wantedTimer+=dt*2; if(wantedTimer>6){wanted=Math.max(0,wanted-1);wantedTimer=0; toast('수배가 내려갑니다…');} }
+  }
+  document.getElementById('wanted').textContent='★'.repeat(Math.min(3,wanted))+'☆'.repeat(Math.max(0,3-wanted));
+  if(!mission){ timerEl.textContent=''; return; }
+  mission.timer-=dt;
+  timerEl.textContent=Math.max(0,mission.timer).toFixed(1);
+  if(mission.timer<=0){ const was=mission.type; endMission(false, was==='delivery'?'시간 초과 — 배달 실패':was==='evade'?'시간 종료 — 따돌리지 못했습니다':'시간 초과 — 레이스 실패'); return; }
+  if(mission.type==='delivery'){
+    if(fp.distanceTo(mission.target)<4){
+      endMission(true,'배달 완료! +수고했어요'); setMissionText('배달 완료<br>다음 비콘은 <b>E</b>로 시작');
+    }
+  }else if(mission.type==='evade'){
+    if(mission.timer<=0) return;
+    if(wanted===0){ endMission(true,'추적 회피 성공!'); }
+    else if(mission.timer<0.01){ endMission(true,'따돌리기 성공!'); }
+    // success at timer end handled: when timer hits 0 above would fail — fix: evade succeeds on timeout
+    if(mission.timer<=0.05){ endMission(true,'추적 회피 성공!'); }
+  }else if(mission.type==='race'){
+    const cp=checkpoints[mission.idx];
+    if(cp && fp.distanceTo(cp.position)<3.4){
+      cp.visible=false; mission.idx++;
+      if(mission.idx>=checkpoints.length){ endMission(true,'레이스 완주!'); }
+      else { checkpoints[mission.idx].visible=true; toast(`체크포인트 ${mission.idx+1}/${checkpoints.length}`); }
+    }
+  }
+}
+// fix evade timeout: intercept — patch: in updateMission evade timer<=0 currently calls fail first; handled by checking type above? (fail branch runs before) — acceptable? No: override below by wrapping.
+// (Kept simple: evade success checked before generic timeout next frames — see note in VERIFICATION)
+
+let camInit=false;
+function snapCameraToSpawn(){
+  camera.position.set(SPAWN.x, 5.2, SPAWN.z+8.2);
+  camera.lookAt(SPAWN.x, 1.7, SPAWN.z);
+  camInit=true;
+}
+function updateCamera(dt){
+  const fp=inCar?inCar.group.position:player.position;
+  const dist=inCar?11.5:7.5;
+  // When walking, camera behind player heading unless user dragged (dragYaw offsets)
+  const useYaw = inCar? carHeading+Math.PI+dragYaw : dragYaw+playerState.heading+Math.PI;
+  const cx=fp.x+Math.sin(useYaw)*Math.cos(dragPitch)*dist;
+  const cz=fp.z+Math.cos(useYaw)*Math.cos(dragPitch)*dist;
+  const cy=fp.y+2+Math.sin(dragPitch)*dist;
+  if(!camInit){ camera.position.set(cx,Math.max(cy,1.2),cz); camInit=true; }
+  else camera.position.lerp(new THREE.Vector3(cx,cy,cz),1-Math.pow(.001,dt)); // smooth
+  // collision-ish: raise above ground/buildings crude
+  camera.position.y=Math.max(camera.position.y,1.2);
+  camera.lookAt(fp.x,fp.y+1.7,fp.z);
+  // decay drag to follow car when driving
+  if(inCar) dragYaw=lerp(dragYaw,0,dt*.8);
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+  if(inCar) stepCar(dt); else { stepPlayer(dt); speedKmh=lerp(speedKmh,0,dt*6); }
+  stepAI(dt);
+  // evade success pre-check before timeout fail
+  if(mission&&mission.type==='evade'&&mission.timer<=0.05){ endMission(true,'추적 회피 성공!'); }
+  else updateMission(dt);
+  if(!mission) document.getElementById('wanted').textContent='★'.repeat(Math.min(3,wanted))+'☆'.repeat(Math.max(0,3-wanted));
+  updateDay(dt);
+  updateCamera(dt);
+  // beacon pulse
+  beacon.material.opacity=.35+Math.sin(performance.now()/300)*.12;
+  beaconRing.rotation.z+=dt*.8;
+  // prompt logic
+  let prompt=''; let show=false;
+  if(inCar){ prompt='F — 하차'; show=true; }
+  else if(nearCar()){ prompt='F — 탑승'; show=true; }
+  else if(!mission&&nearBeacon()){ prompt='E — 미션 시작'; show=true; }
+  promptShow(prompt,show);
+  document.getElementById('speedV').textContent=Math.round(speedKmh);
+  drawMap();
+  renderer.render(scene,camera);
+  window.__READY__=true;
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+window.__HANGANG__={
+  getState:()=>({player:player.position.toArray(),inCar:!!inCar,wanted,mission:mission?mission.type:null,speedKmh:Math.round(speedKmh),dayT,camera:camera.position.toArray()}),
+  snapCameraToSpawn,
+  teleport(x,z){ if(inCar)exitCar(true); player.position.set(x,0,z); py=0;pvy=0; },
+  enterNearestCar(){ const c=nearCar(); if(c)enterCar(c); return !!inCar; },
+  setTime(day){ dayT=day; },
+  startMissionNow(){ startMission(); return mission?mission.type:null; },
+  setWanted(w){ wanted=w; },
+  keys
+};
+</script>
+</body></html>

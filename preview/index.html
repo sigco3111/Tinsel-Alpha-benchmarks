@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SHOOT 01 — 3D 미리보기 (시뮬레이션)</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#16130F;color:#F2EADD;font-family:"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+  canvas{display:block}
+  .hud{position:fixed;z-index:5}
+  #title{top:16px;left:20px}
+  #title .r{font-family:ui-monospace,Menlo,monospace;font-size:11px;letter-spacing:3px;color:#F0763E}
+  #title h1{font-size:26px;margin-top:4px}
+  #title p{font-size:12px;color:#A99B86;margin-top:4px}
+  #panel{left:50%;transform:translateX(-50%);bottom:18px;background:rgba(24,20,16,.92);border:1px solid #3A332A;border-radius:16px;padding:12px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw}
+  button{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#2A241C;color:#F2EADD;border:1px solid #4A4033;border-radius:999px;padding:8px 14px;cursor:pointer}
+  button:hover{border-color:#F0763E}
+  button.on{background:#E8612C;border-color:#E8612C;color:#fff}
+  button.rec.on{background:#D92626;border-color:#D92626}
+  #slider{width:220px;accent-color:#E8612C}
+  #clock{font-family:ui-monospace,Menlo,monospace;font-size:13px;min-width:84px;text-align:center}
+  .lbl{font-family:ui-monospace,Menlo,monospace;font-size:10px;letter-spacing:2px;color:#A99B86}
+  #simNote{top:16px;right:20px;text-align:right;font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#F0763E;line-height:1.7}
+</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div class="hud" id="title"><div class="r">PREVIEW · SIMULATION</div><h1>SHOOT 01</h1><p>드래그 회전 · 휠 확대 · 방향키 이동, +/- 확대</p></div>
+<div class="hud" id="simNote">시뮬레이션<br>실제 USB/OBS를 제어하지 않습니다</div>
+<div class="hud" id="panel">
+  <span class="lbl">VIEW</span>
+  <button data-view="iso" class="on">입체</button>
+  <button data-view="top">상단</button>
+  <button data-view="front">정면</button>
+  <button id="lidBtn" type="button">케이스 열기</button>
+  <button id="spinBtn" type="button">자동 회전</button>
+  <span class="lbl">TIMELINE</span>
+  <input id="slider" type="range" min="0" max="12" step="0.01" value="0">
+  <span id="clock">0.0 / 12.0s</span>
+  <span class="lbl">MOCK</span>
+  <button id="recBtn" class="rec" type="button">REC</button>
+  <button id="sceneBtn" type="button">장면 전환</button>
+  <button id="linkBtn" type="button">연결 끊기</button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const params = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x16130F);
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, .1, 500);
+camera.position.set(95, 80, 115);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = .08;
+controls.target.set(0, 10, 0); controls.maxPolarAngle = Math.PI*.52; controls.minDistance = 45; controls.maxDistance = 320;
+
+scene.add(new THREE.HemisphereLight(0xFFF3DD, 0x4A4033, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(60,90,40); sun.castShadow = true; scene.add(sun);
+const fill = new THREE.DirectionalLight(0xBFD4FF, .4); fill.position.set(-50,30,-60); scene.add(fill);
+
+const desk = new THREE.Mesh(new THREE.BoxGeometry(320,4,220), new THREE.MeshStandardMaterial({color:0x3A2E22,roughness:.9}));
+desk.position.y = -2; desk.receiveShadow = true; scene.add(desk);
+const deskTop = new THREE.Mesh(new THREE.BoxGeometry(314,1,214), new THREE.MeshStandardMaterial({color:0x4A3A28,roughness:.7}));
+deskTop.position.y = .5; deskTop.receiveShadow = true; scene.add(deskTop);
+
+const caseMat = new THREE.MeshStandardMaterial({color:0x232323, roughness:.55, metalness:.15});
+const caseMat2 = new THREE.MeshStandardMaterial({color:0x2E2A26, roughness:.6, metalness:.1});
+
+const device = new THREE.Group(); scene.add(device);
+const t0 = params.has('t') ? parseFloat(params.get('t')) : 0;
+
+// bottom shell (112 x 88, mirrors enclosure.scad)
+const bottom = new THREE.Group();
+const base = new THREE.Mesh(new THREE.BoxGeometry(112,3,88), caseMat); base.position.y = 1.5; base.castShadow = base.receiveShadow = true; bottom.add(base);
+for(const [x,z,w,d] of [[0,-42,112,4],[0,42,112,4],[-54,0,4,88],[54,0,4,88]]){
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(w,14,d), caseMat); wall.position.set(x,9,z); wall.castShadow = wall.receiveShadow = true; bottom.add(wall);
+}
+// board (52 x 74 가정, enclosure.scad와 동일 파라미터)
+const board = new THREE.Mesh(new THREE.BoxGeometry(52,2,74), new THREE.MeshStandardMaterial({color:0x14532D,roughness:.6}));
+board.position.set(0,7,0); board.castShadow = board.receiveShadow = true; bottom.add(board);
+const chip = new THREE.Mesh(new THREE.BoxGeometry(18,2.5,18), new THREE.MeshStandardMaterial({color:0x111111,roughness:.4}));
+chip.position.set(-8,9.2,-14); bottom.add(chip);
+for(const [x,z] of [[-21,-32],[21,-32],[-21,32],[21,32]]){
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.6,5,16), caseMat2);
+  post.position.set(x,4.5,z); bottom.add(post);
+}
+// buttons (front row)
+const btnMeshes = [];
+for(const x of [-28,0,28]){
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(3.4,3.4,3,24), new THREE.MeshStandardMaterial({color:0xE8612C,roughness:.5}));
+  b.position.set(x,10.5,-26); b.castShadow = true; bottom.add(b); btnMeshes.push(b);
+}
+// OLED with live canvas texture
+const oledCanvas = document.createElement('canvas'); oledCanvas.width = 256; oledCanvas.height = 128;
+const octx = oledCanvas.getContext('2d');
+const oledTex = new THREE.CanvasTexture(oledCanvas);
+const oled = new THREE.Mesh(new THREE.BoxGeometry(34,1.6,17), new THREE.MeshStandardMaterial({color:0x050505,roughness:.4}));
+oled.position.set(0,9.2,30); bottom.add(oled);
+const oledScreen = new THREE.Mesh(new THREE.PlaneGeometry(30,13), new THREE.MeshBasicMaterial({map:oledTex}));
+oledScreen.rotation.x = -Math.PI/2; oledScreen.position.set(0,10.05,30); bottom.add(oledScreen);
+// LED
+const ledMat = new THREE.MeshStandardMaterial({color:0x330000, emissive:0x000000, emissiveIntensity:1});
+const led = new THREE.Mesh(new THREE.SphereGeometry(1.9,16,12), ledMat);
+led.position.set(34,10.4,30); bottom.add(led);
+device.add(bottom);
+
+// top shell (pivots open during timeline / lid toggle)
+const topPivot = new THREE.Group(); topPivot.position.set(0,14,-44); device.add(topPivot);
+const top = new THREE.Group(); top.position.set(0,0,44); topPivot.add(top);
+const lid = new THREE.Mesh(new THREE.BoxGeometry(112,3,88), caseMat);
+lid.position.y = 7; lid.castShadow = lid.receiveShadow = true; top.add(lid);
+for(const [x,z,w,d] of [[0,-42,112,4],[0,42,112,4],[-54,0,4,88],[54,0,4,88]]){
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(w,8,d), caseMat2); wall.position.set(x,3,z); wall.castShadow = wall.receiveShadow = true; top.add(wall);
+}
+// label on lid
+const labelCanvas = document.createElement('canvas'); labelCanvas.width = 512; labelCanvas.height = 160;
+{
+  const g = labelCanvas.getContext('2d');
+  g.fillStyle = '#232323'; g.fillRect(0,0,512,160);
+  g.font = 'bold 64px monospace'; g.fillStyle = '#F2EADD'; g.textAlign = 'center';
+  g.fillText('SHOOT 01', 256, 78);
+  g.font = '28px monospace'; g.fillStyle = '#E8612C';
+  g.fillText('USB · OBS', 256, 122);
+}
+const label = new THREE.Mesh(new THREE.PlaneGeometry(56,17.5), new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(labelCanvas)}));
+label.rotation.x = -Math.PI/2; label.position.set(0,8.55,6); top.add(label);
+const oledWindow = new THREE.Mesh(new THREE.BoxGeometry(32,1,15), new THREE.MeshStandardMaterial({color:0x0A0A0A,roughness:.15,metalness:.3,transparent:true,opacity:.55}));
+oledWindow.position.set(0,8.2,30); top.add(oledWindow);
+
+// ---- mock state ----
+let recording = false, connected = true, sceneName = '메인', recStart = performance.now(), lidOpen = false;
+function drawOled(now){
+  const g = octx;
+  g.fillStyle = '#000'; g.fillRect(0,0,256,128);
+  g.fillStyle = '#7DF9FF'; g.font = 'bold 30px monospace';
+  if(!connected){
+    g.fillText('LINK LOST', 18, 58);
+    g.font = '18px monospace'; g.fillStyle = '#FF9A3D'; g.fillText('USB/OBS OFF', 18, 92);
+  } else if(recording){
+    const s = Math.floor((now-recStart)/1000);
+    const tc = `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+    g.fillStyle = '#FF4444'; g.fillText('● REC', 18, 44);
+    g.fillStyle = '#E8F6FF'; g.font = 'bold 36px monospace'; g.fillText(tc, 18, 92);
+  } else {
+    g.fillStyle = '#7DF9FF'; g.fillText('READY', 18, 52);
+    g.font = '20px monospace'; g.fillStyle = '#Cfe'; g.fillText(sceneName, 18, 90);
+  }
+  oledTex.needsUpdate = true;
+}
+
+// ---- timeline: 0-12s explode ----
+let explode = 0;
+const slider = document.getElementById('slider'), clockEl = document.getElementById('clock');
+function applyExplode(f){
+  explode = f;
+  const open = Math.max(lidOpen?1:0, f);
+  topPivot.rotation.x = -open * 1.85;
+  bottom.position.y = 0;
+  board.position.y = 7 + f*9;
+  chip.position.y = 9.2 + f*13;
+  btnMeshes.forEach((b,i)=>{ b.position.y = 10.5 + f*(7+i*2); });
+  oled.position.y = 9.2 + f*11; oledScreen.position.y = 10.05 + f*11;
+  led.position.y = 10.4 + f*11;
+  clockEl.textContent = `${(f*12).toFixed(1)} / 12.0s`;
+  slider.value = f*12;
+}
+slider.addEventListener('input', e=> applyExplode(parseFloat(e.target.value)/12));
+if(t0>0) applyExplode(Math.min(1,t0/12));
+
+// ---- controls wiring ----
+const views = { iso:[95,80,115], top:[0,175,18], front:[0,42,165] };
+document.querySelectorAll('[data-view]').forEach(btn=>{
+  btn.onclick = ()=>{
+    document.querySelectorAll('[data-view]').forEach(b=>b.classList.remove('on'));
+    btn.classList.add('on');
+    const v = views[btn.dataset.view];
+    camera.position.set(...v); controls.target.set(0,10,0);
+  };
+});
+document.getElementById('lidBtn').onclick = e=>{
+  lidOpen = !lidOpen; e.currentTarget.classList.toggle('on', lidOpen);
+  e.currentTarget.textContent = lidOpen ? '케이스 닫기' : '케이스 열기';
+  applyExplode(parseFloat(slider.value)/12);
+};
+let spinning = false;
+const spinBtn = document.getElementById('spinBtn');
+spinBtn.onclick = ()=>{ spinning = !spinning; spinBtn.classList.toggle('on', spinning); };
+const recBtn = document.getElementById('recBtn');
+recBtn.onclick = ()=>{
+  recording = !recording; if(recording) recStart = performance.now();
+  recBtn.classList.toggle('on', recording);
+};
+const scenesMock = ['메인','인터뷰','제품컷','엔딩'];
+let sceneI = 0;
+document.getElementById('sceneBtn').onclick = ()=>{
+  sceneI = (sceneI+1)%scenesMock.length; sceneName = scenesMock[sceneI];
+};
+const linkBtn = document.getElementById('linkBtn');
+linkBtn.onclick = ()=>{
+  connected = !connected;
+  linkBtn.textContent = connected ? '연결 끊기' : '재연결';
+  linkBtn.classList.toggle('on', !connected);
+};
+
+// keyboard: arrows orbit-ish, +/- zoom
+addEventListener('keydown', e=>{
+  const step = .12;
+  if(e.key==='ArrowLeft'){ camera.position.applyAxisAngle(new THREE.Vector3(0,1,0), step); }
+  if(e.key==='ArrowRight'){ camera.position.applyAxisAngle(new THREE.Vector3(0,1,0), -step); }
+  if(e.key==='ArrowUp'){ camera.position.y += 6; }
+  if(e.key==='ArrowDown'){ camera.position.y = Math.max(18, camera.position.y-6); }
+  if(e.key==='+'||e.key==='='){ camera.position.multiplyScalar(.9); }
+  if(e.key==='-'||e.key==='_'){ camera.position.multiplyScalar(1.1); }
+});
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+function loop(now){
+  requestAnimationFrame(loop);
+  if(spinning) device.rotation.y += .008;
+  ledMat.emissive.setHex(recording && connected ? 0xFF2222 : 0x000000);
+  ledMat.emissiveIntensity = recording && connected ? (Math.sin(now/240)>-0.2?2.2:.4) : 0;
+  drawOled(now);
+  controls.update();
+  renderer.render(scene, camera);
+  window.__READY__ = true;
+}
+window.__PREVIEW__ = {
+  setExplode(f){ applyExplode(Math.max(0,Math.min(1,f))); },
+  setRecording(v){ recording = !!v; recBtn.classList.toggle('on', recording); },
+  setConnected(v){ connected = !!v; },
+  getState(){ return {recording, connected, sceneName, explode}; }
+};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

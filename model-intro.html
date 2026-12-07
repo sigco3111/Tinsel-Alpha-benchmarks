@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tinsel Alpha — 생각이 형태가 되는 순간</title>
+<style>
+  :root{
+    --bg:#F7F3EA; --ink:#211D16; --muted:#7A6F5C; --card:#FFFDF7; --line:#E3D9C6; --accent:#E8612C;
+    --serif:"Apple SD Gothic Neo","Nanum Myeongjo",Georgia,serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  html.dark{
+    --bg:#171310; --ink:#F2EADD; --muted:#A99B86; --card:#221D18; --line:#3A332A; --accent:#F0763E;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--ink);font-family:var(--serif);transition:background .5s,color .5s;overflow-x:hidden}
+  #field{position:fixed;inset:0;z-index:0}
+  #field canvas{display:block}
+  .vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,color-mix(in srgb,var(--bg) 55%,transparent) 100%)}
+  header{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:16px 22px}
+  .brand{font-family:var(--mono);font-size:12px;letter-spacing:3px}
+  .brand b{color:var(--accent)}
+  .tools{display:flex;gap:8px}
+  button.chip{font-family:var(--mono);font-size:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer}
+  button.chip:hover{border-color:var(--accent);color:var(--accent)}
+  #progress{position:fixed;top:0;left:0;height:3px;background:var(--accent);z-index:30;width:0%}
+  main{position:relative;z-index:2}
+  section{min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:110px 24px 90px;position:relative}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:4px;color:var(--accent);margin-bottom:18px}
+  h1,h2{font-weight:800;line-height:1.08;letter-spacing:-.01em}
+  h1{font-size:clamp(44px,9vw,108px)}
+  h2{font-size:clamp(34px,6vw,68px)}
+  .modelname{color:var(--accent)}
+  p.lede{margin-top:20px;font-size:clamp(16px,2.2vw,21px);color:var(--muted);max-width:640px;line-height:1.65}
+  .scrollhint{margin-top:44px;font-family:var(--mono);font-size:11px;letter-spacing:3px;color:var(--muted);animation:bob 2s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(7px)}}
+  .stats{display:flex;gap:12px;margin-top:36px;flex-wrap:wrap;justify-content:center}
+  .stat{background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--line);border-radius:14px;padding:14px 20px;min-width:132px;backdrop-filter:blur(6px)}
+  .stat .v{font-family:var(--mono);font-size:26px;font-weight:700}
+  .stat .v.placeholder{color:var(--accent)}
+  .stat .l{font-family:var(--mono);font-size:10px;letter-spacing:2px;color:var(--muted);margin-top:4px}
+  .panel{background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);border-radius:18px;padding:22px 24px;max-width:620px;width:100%;text-align:left;backdrop-filter:blur(8px);box-shadow:0 18px 50px rgba(0,0,0,.08)}
+  .panel h3{font-family:var(--mono);font-size:12px;letter-spacing:2px;color:var(--accent);margin-bottom:12px}
+  .code{font-family:var(--mono);font-size:13.5px;line-height:1.75;white-space:pre-wrap}
+  .code .k{color:var(--accent)} .code .s{color:#7AA05A} html.dark .code .s{color:#A8C686} .code .c{color:var(--muted)}
+  .demoRow{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+  .demoRow input[type=text]{flex:1;min-width:180px;font-family:var(--mono);font-size:14px;padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+  .demoRow button{font-family:var(--mono);font-size:13px;padding:11px 18px;border-radius:10px;border:none;background:var(--accent);color:#fff;cursor:pointer}
+  .demoRow button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  #demoOut{margin-top:14px;font-family:var(--mono);font-size:13px;color:var(--muted);min-height:20px;line-height:1.6}
+  .nodes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+  .node{font-family:var(--mono);font-size:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 9%,transparent);border-radius:999px;padding:9px 16px;transition:all .4s}
+  .node.active{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+  .bigInput{width:min(640px,92vw);background:color-mix(in srgb,var(--card) 92%,transparent);border:1.5px solid var(--line);border-radius:18px;padding:10px 10px 10px 22px;display:flex;gap:10px;align-items:center;backdrop-filter:blur(8px)}
+  .bigInput input{flex:1;border:none;background:transparent;font-size:17px;font-family:var(--serif);color:var(--ink);outline:none;min-width:0}
+  .bigInput button{background:var(--accent);color:#fff;border:none;border-radius:12px;padding:13px 20px;font-size:15px;cursor:pointer;font-family:var(--serif);white-space:nowrap}
+  #askOut{margin-top:18px;font-family:var(--mono);font-size:13px;color:var(--muted);max-width:640px;line-height:1.7;min-height:22px}
+  footer{position:relative;z-index:2;text-align:center;padding:26px;font-family:var(--mono);font-size:11px;letter-spacing:2px;color:var(--muted)}
+  .reveal{opacity:0;transform:translateY(34px)}
+  #fallback{display:none;position:fixed;inset:0;z-index:1;align-items:center;justify-content:center;text-align:center;padding:30px}
+  @media (prefers-reduced-motion: reduce){
+    .scrollhint{animation:none}
+    html{scroll-behavior:auto}
+  }
+</style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.170.0/examples/jsm/"}}
+</script>
+<script src="https://unpkg.com/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://unpkg.com/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+</head>
+<body>
+<div id="progress"></div>
+<div id="field"></div><div class="vignette"></div>
+<div id="fallback"><p>WebGL을 사용할 수 없어 입자 연출을 표시하지 못했습니다.<br>아래 콘텐츠는 그대로 읽을 수 있습니다.</p></div>
+<header>
+  <div class="brand">TINSEL <b>ALPHA</b></div>
+  <div class="tools">
+    <button class="chip" id="themeBtn" type="button">◐ 다크</button>
+    <button class="chip" id="motionBtn" type="button">❚❚ 모션 끄기</button>
+  </div>
+</header>
+
+<main>
+  <section id="hero" data-scene="0">
+    <div class="kicker reveal">THOUGHT BECOMES FORM</div>
+    <h1 class="reveal">생각이 형태가<br>되는 순간 — <span class="modelname">Tinsel Alpha</span></h1>
+    <p class="lede reveal">커서를 따라 휘는 입자장 위에서 이름이 조립됩니다. 스크롤하면 하나의 입자 구름이 끊기지 않고 계속 모양을 바꿉니다.</p>
+    <div class="stats reveal">
+      <div class="stat"><div class="v placeholder">{{TOKEN_PRICE}}</div><div class="l">TOKEN PRICE</div></div>
+      <div class="stat"><div class="v placeholder">{{CONTEXT}}</div><div class="l">CONTEXT</div></div>
+      <div class="stat"><div class="v placeholder">{{BENCHMARK}}</div><div class="l">BENCHMARK</div></div>
+    </div>
+    <div class="scrollhint reveal">SCROLL ↓</div>
+  </section>
+
+  <section id="reasoning" data-scene="1">
+    <div class="kicker reveal">REASONING</div>
+    <h2 class="reveal">가지 치며 생각합니다</h2>
+    <p class="lede reveal">입자가 사고 트리로 자라고, 하나의 경로가 빛납니다. 어떤 경로가 선택됐는지는 연출이 아니라 증거로 보여 줘야 합니다.</p>
+  </section>
+
+  <section id="coding" data-scene="2">
+    <div class="kicker reveal">CODING</div>
+    <h2 class="reveal">코드는 흘러내려<br>실제로 돌아갑니다</h2>
+    <div class="panel reveal" style="margin-top:28px">
+      <h3>▸ LOCAL DEMO — 외부 전송 없음</h3>
+      <div class="code"><span class="k">const</span> run = <span class="k">async</span> (task) =&gt; {
+  <span class="k">return</span> <span class="s">`완료: ${task}`</span>; <span class="c">// 로컬 UI 데모</span>
+};</div>
+      <div class="demoRow">
+        <input type="text" id="taskInput" placeholder="할 일을 입력하세요 (예: 보고서 초안)">
+        <button id="runBtn" type="button">실행</button>
+        <button class="ghost" id="clearBtn" type="button">지우기</button>
+      </div>
+      <div id="demoOut">아직 실행되지 않았습니다. 브라우저 안에서만 동작하는 데모입니다.</div>
+    </div>
+  </section>
+
+  <section id="context" data-scene="3">
+    <div class="kicker reveal">LONG CONTEXT — CONCEPT</div>
+    <h2 class="reveal">책 수천 페이지가<br>한 점으로 빨려 들어갑니다</h2>
+    <p class="lede reveal">“1M”은 이 페이지의 연출 개념값입니다. 모델의 지원 한도나 실측 벤치마크로 읽지 마세요. 실제 한도는 자리표시자 <b>{{CONTEXT}}</b>가 채워질 때만 주장할 수 있습니다.</p>
+    <div class="stats reveal">
+      <div class="stat"><div class="v">1M</div><div class="l">연출 개념값 · CONCEPT</div></div>
+      <div class="stat"><div class="v placeholder">{{CONTEXT}}</div><div class="l">지원 한도 · 미지정</div></div>
+    </div>
+  </section>
+
+  <section id="agents" data-scene="4">
+    <div class="kicker reveal">AGENTS</div>
+    <h2 class="reveal">여러 노드가 동시에 돌고<br>합쳐집니다</h2>
+    <p class="lede reveal">각 노드는 독립적으로 일하고, 결과는 하나로 모입니다. 실제 에이전트 지원 범위는 <b>{{AGENT_SUPPORT}}</b>로 둡니다.</p>
+    <div class="nodes reveal" id="nodeRow" style="margin-top:30px">
+      <span class="node">조사</span><span class="node">설계</span><span class="node">구현</span><span class="node">검증</span><span class="node">보고</span>
+    </div>
+  </section>
+
+  <section id="ending" data-scene="5">
+    <div class="kicker reveal">ASK ANYTHING</div>
+    <h2 class="reveal">모든 입자가 모여<br>하나의 입력창이 됩니다</h2>
+    <div class="bigInput reveal" style="margin-top:34px">
+      <input id="askInput" type="text" placeholder="Tinsel Alpha에게 물어보기" aria-label="Tinsel Alpha에게 물어보기">
+      <button id="askBtn" type="button">물어보기 →</button>
+    </div>
+    <div id="askOut">이 폼은 외부로 전송하지 않습니다. 로컬 UI 데모입니다.</div>
+  </section>
+</main>
+<footer>TINSEL ALPHA — 수치는 지어내지 않습니다 · {{MODEL_NAME}} · {{EFFORT}}</footer>
+
+<script type="module">
+import * as THREE from 'three';
+
+const MODEL = 'Tinsel Alpha';
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let motionOn = !reduceMotion;
+if (!motionOn) document.getElementById('motionBtn').textContent = '▶ 모션 켜기';
+
+/* ---------- theme ---------- */
+const root = document.documentElement;
+document.getElementById('themeBtn').onclick = e => {
+  const dark = root.classList.toggle('dark');
+  e.currentTarget.textContent = dark ? '◐ 라이트' : '◐ 다크';
+  if (window.__INTRO__) window.__INTRO__.setTheme(dark);
+};
+document.getElementById('motionBtn').onclick = e => {
+  motionOn = !motionOn;
+  e.currentTarget.textContent = motionOn ? '❚❚ 모션 끄기' : '▶ 모션 켜기';
+  if (window.__INTRO__) window.__INTRO__.setMotion(motionOn);
+};
+
+/* ---------- local demos (no network) ---------- */
+const demoOut = document.getElementById('demoOut');
+document.getElementById('runBtn').onclick = () => {
+  const v = document.getElementById('taskInput').value.trim();
+  demoOut.textContent = v ? `✓ 완료: ${v} — 로컬 데모 실행 결과입니다. 실제 모델 호출이 아닙니다.` : '할 일을 먼저 입력하세요.';
+};
+document.getElementById('clearBtn').onclick = () => { document.getElementById('taskInput').value=''; demoOut.textContent='지웠습니다.'; };
+const askOut = document.getElementById('askOut');
+function ask(){
+  const v = document.getElementById('askInput').value.trim();
+  askOut.textContent = v ? `질문 “${v}”을 받았습니다. (로컬 UI 데모 — 외부 전송 없음)` : '질문을 입력해 주세요.';
+}
+document.getElementById('askBtn').onclick = ask;
+document.getElementById('askInput').addEventListener('keydown', e => { if(e.key==='Enter') ask(); });
+document.getElementById('taskInput').addEventListener('keydown', e => { if(e.key==='Enter') document.getElementById('runBtn').click(); });
+
+/* ---------- particle field: one cloud, continuous morph ---------- */
+const isSmall = Math.min(innerWidth, innerHeight) < 720;
+const N = isSmall ? 2600 : 5200;
+let renderer, scene, camera, points, geo, mat;
+let mouse = new THREE.Vector2(0,0), mouseWorld = new THREE.Vector3(0,0,0);
+let sceneIdx = 0, morph = 0; // morph 0..1 progress to next shape handled via scroll
+const shapes = []; // Float32Array per scene
+
+function mulberry(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const rand = mulberry(20261207);
+
+function sphereShape(){
+  const a = new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+    const u=rand()*2-1, th=rand()*Math.PI*2, r=6.4*Math.pow(rand(),.4), s=Math.sqrt(1-u*u);
+    a[i*3]=r*s*Math.cos(th); a[i*3+1]=r*u*0.75; a[i*3+2]=r*s*Math.sin(th);
+  } return a;
+}
+function treeShape(){
+  const a = new Float32Array(N*3);
+  // trunk + branches: pick a branch path
+  for(let i=0;i<N;i++){
+    const t = rand();
+    let x=0,y=-5+t*10,z=0;
+    let dirx=0,dirz=0;
+    const depth = Math.floor(t*4);
+    dirx=(rand()-.5)*1.4; dirz=(rand()-.5)*1.4;
+    x+=dirx*depth*1.3; z+=dirz*depth*1.3;
+    const spread=(1-Math.abs(t-.35))*1.6;
+    a[i*3]=x+(rand()-.5)*spread; a[i*3+1]=y+(rand()-.5)*.5; a[i*3+2]=z+(rand()-.5)*spread;
+  } return a;
+}
+function linesShape(){
+  const a = new Float32Array(N*3);
+  const lines = 26;
+  for(let i=0;i<N;i++){
+    const li = Math.floor(rand()*lines);
+    const y = -4.5 + li*(9/lines);
+    const len = 7+rand()*5;
+    a[i*3] = -len/2 + rand()*len;
+    a[i*3+1] = y + (rand()-.5)*.35 + Math.sin(a[i*3]*.6+li)*.18;
+    a[i*3+2] = (rand()-.5)*.6;
+  } return a;
+}
+function vortexShape(){
+  const a = new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+    const t=rand(), ang=t*Math.PI*7, r=0.4+t*7.2;
+    a[i*3]=Math.cos(ang)*r*(0.4+rand()*.25);
+    a[i*3+1]=-5+t*10+(rand()-.5)*.7;
+    a[i*3+2]=Math.sin(ang)*r*(0.4+rand()*.25);
+  } return a;
+}
+function nodesShape(){
+  const a=new Float32Array(N*3);
+  const centers=[[-7,2,0],[-3.5,-2.5,1],[0,2.8,-1],[3.5,-2,1],[7,1.5,0],[0,-4,0]];
+  for(let i=0;i<N;i++){
+    const c=centers[Math.floor(rand()*centers.length)];
+    const r=1.1*Math.pow(rand(),.5), th=rand()*Math.PI*2, ph=Math.acos(rand()*2-1);
+    a[i*3]=c[0]+r*Math.sin(ph)*Math.cos(th); a[i*3+1]=c[1]+r*Math.cos(ph); a[i*3+2]=c[2]+r*Math.sin(ph)*Math.sin(th);
+  } return a;
+}
+function gateShape(){
+  const a=new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+    const t=rand();
+    // contracting spiral funnel into centre gate
+    const ang=t*Math.PI*6+rand()*.4, r=8*(1-t)+0.6;
+    a[i*3]=Math.cos(ang)*r; a[i*3+1]=Math.sin(ang)*r*.62; a[i*3+2]=(rand()-.5)*1.4 + (t-0.5)*3;
+  } return a;
+}
+shapes.push(sphereShape(), treeShape(), linesShape(), vortexShape(), nodesShape(), gateShape());
+
+const basePos = new Float32Array(N*3);
+const curPos = new Float32Array(N*3);
+const posAttrPos = shapes[0];
+curPos.set(posAttrPos);
+
+function initThree(){
+  try{
+    renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+  }catch(e){
+    document.getElementById('fallback').style.display='flex';
+    return false;
+  }
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  document.getElementById('field').appendChild(renderer.domElement);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, .1, 200);
+  camera.position.set(0,0,19);
+  geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(curPos,3));
+  const colors = new Float32Array(N*3);
+  const accent = new THREE.Color(0xE8612C), ink = new THREE.Color(0x8A7A5F);
+  for(let i=0;i<N;i++){
+    const c = rand()<.3 ? accent : ink.clone().lerp(new THREE.Color(0xC9B99A), rand());
+    colors[i*3]=c.r; colors[i*3+1]=c.g; colors[i*3+2]=c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors,3));
+  mat = new THREE.PointsMaterial({size:isSmall?.13:.11, vertexColors:true, transparent:true, opacity:.92, depthWrite:false, blending:THREE.NormalBlending});
+  points = new THREE.Points(geo,mat);
+  scene.add(points);
+  addEventListener('resize',()=>{
+    camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth,innerHeight);
+  });
+  addEventListener('pointermove',e=>{
+    mouse.x=(e.clientX/innerWidth)*2-1; mouse.y=-(e.clientY/innerHeight)*2+1;
+  });
+  window.__INTRO__ = {
+    setTheme(dark){ mat.opacity = dark ? .95 : .9; },
+    setMotion(on){ motionOn=on; },
+    setScene(i){ sceneIdx = clampI(i); },
+    getScene(){ return sceneIdx; },
+    counts(){ return N; }
+  };
+  return true;
+}
+function clampI(i){ return Math.max(0,Math.min(5,Math.round(i))); }
+
+function onScrollProgress(){
+  const doc = document.documentElement;
+  const max = doc.scrollHeight - innerHeight;
+  const p = max>0 ? (-doc.scrollTop||0)+ (document.body.scrollTop||0) : 0;
+  const prog = max>0 ? Math.min(1, Math.max(0, (window.scrollY)/max)) : 0;
+  document.getElementById('progress').style.width = (prog*100)+'%';
+  // scene from section in view
+  const secs = document.querySelectorAll('section[data-scene]');
+  let best=0, bestD=1e18;
+  secs.forEach((s,i)=>{ const r=s.getBoundingClientRect(); const d=Math.abs(r.top+r.height/2-innerHeight/2); if(d<bestD){bestD=d;best=i;} });
+  sceneIdx = best;
+  return prog;
+}
+
+const clockStart = performance.now();
+function animate(now){
+  requestAnimationFrame(animate);
+  if(!renderer) return;
+  const t = (now-clockStart)/1000;
+  onScrollProgress();
+  const from = shapes[sceneIdx], to = shapes[Math.min(5, sceneIdx+1)];
+  // continuous morph: blend factor oscillates slowly toward next shape only while between sections handled by scroll velocity approx via sceneIdx change smoothing
+  // Simpler robust: lerp current positions toward from-shape target each frame (with mouse field), giving seamless morph when sceneIdx changes.
+  const targetArr = from;
+  const ease = motionOn ? .035 : 1;
+  const timeFactor = motionOn ? t : 0;
+  for(let i=0;i<N;i++){
+    const ix=i*3, iy=ix+1, iz=ix+2;
+    let tx=targetArr[ix], ty=targetArr[iy], tz=targetArr[iz];
+    // gentle breathing + rotation feel
+    if(motionOn){
+      const br = Math.sin(timeFactor*1.2 + i*.01)*.08;
+      ty += br; tx += Math.cos(timeFactor*.7+i*.013)*.05;
+    }
+    // cursor field: push away / swirl near mouse projected centre
+    const dx = tx-mouse.x*7, dy = ty-mouse.y*4;
+    const d2 = dx*dx+dy*dy;
+    if(d2<9){ const f=(3-Math.sqrt(d2))*.35; tx+=dx*f*.12; ty+=dy*f*.12; }
+    curPos[ix]+= (tx-curPos[ix])*ease;
+    curPos[iy]+= (ty-curPos[iy])*ease;
+    curPos[iz]+= (tz-curPos[iz])*ease;
+  }
+  geo.attributes.position.needsUpdate = true;
+  points.rotation.y = motionOn ? t*.05 + mouse.x*.25 : mouse.x*.25;
+  points.rotation.x = mouse.y*.12;
+  camera.position.x = lerp2(camera.position.x, mouse.x*1.2, .04);
+  camera.position.y = lerp2(camera.position.y, mouse.y*.8, .04);
+  camera.lookAt(0, sceneIdx===5 ? 0 : .3, 0);
+  renderer.render(scene,camera);
+  window.__READY__ = true;
+}
+const lerp2=(a,b,f)=>a+(b-a)*f;
+
+if(initThree()){
+  requestAnimationFrame(animate);
+}else{
+  document.getElementById('fallback').style.display='flex';
+  window.__READY__ = true;
+}
+
+/* ---------- reveals + node highlight (GSAP) ---------- */
+function revealFallback(){
+  document.querySelectorAll('.reveal').forEach(el=>{ el.style.opacity=1; el.style.transform='none'; });
+}
+if(window.gsap && window.ScrollTrigger && !reduceMotion){
+  gsap.registerPlugin(ScrollTrigger);
+  document.querySelectorAll('.reveal').forEach(el=>{
+    gsap.to(el,{opacity:1,y:0,duration:.9,ease:'power2.out',
+      scrollTrigger:{trigger:el,start:'top 86%'}});
+  });
+}else{
+  revealFallback();
+}
+/* agent nodes rotate highlight */
+const nodes=[...document.querySelectorAll('#nodeRow .node')];
+let ni=0;
+setInterval(()=>{ if(!motionOn) return; nodes.forEach((n,i)=>n.classList.toggle('active', i===ni%nodes.length)); ni++; }, 900);
+</script>
+</body>
+</html>
